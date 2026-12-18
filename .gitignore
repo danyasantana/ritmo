@@ -1,0 +1,35 @@
+# .NET
+bin/
+obj/
+*.user
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Ambiente
+.env
+.env.local
+
+# Arquivos pessoais/curso não pertencem ao repositório
+*.pdf
+
+# Arquivos pessoais/curso não pertencem ao repositório
+# Python/Playwright temp (local)
+tmp/
+pwshot/
+
+# Test/coverage
+TestResults/
+*.trx
+*.coverage
+
+# Local dev config
+**/appsettings.Development.json

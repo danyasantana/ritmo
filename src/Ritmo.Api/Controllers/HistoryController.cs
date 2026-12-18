@@ -1,0 +1,80 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Ritmo.Api.Contracts;
+using Ritmo.Api.Extensions;
+using Ritmo.Api.Services;
+using Ritmo.Domain.Models;
+using Ritmo.Infrastructure.Data;
+
+namespace Ritmo.Api.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/history")]
+public class HistoryController : ControllerBase
+{
+    private readonly RitmoDbContext _db;
+
+    public HistoryController(RitmoDbContext db)
+    {
+        _db = db;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<HistorySessionDto>>> List(
+        [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to,
+        [FromQuery] Guid? workoutPlanId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+        {
+            return BadRequest(new { message = "O período informado é inválido." });
+        }
+
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var userId = User.GetUserId();
+        var query = _db.WorkoutSessions
+            .AsNoTracking()
+            .Where(x => x.UserId == userId && x.Status != WorkoutSessionStatus.InProgress);
+
+        if (from.HasValue) query = query.Where(x => x.StartedAt >= from.Value);
+        if (to.HasValue) query = query.Where(x => x.StartedAt <= to.Value);
+        if (workoutPlanId.HasValue) query = query.Where(x => x.WorkoutPlanId == workoutPlanId.Value);
+
+        var totalCount = await query.CountAsync();
+        var sessions = await query
+            .Include(x => x.Exercises)
+            .ThenInclude(x => x.Sets)
+            .OrderByDescending(x => x.StartedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var items = sessions.Select(ToDto).ToList();
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
+        return Ok(new PagedResult<HistorySessionDto>(items, page, pageSize, totalCount, totalPages));
+    }
+
+    private static HistorySessionDto ToDto(WorkoutSession session)
+    {
+        var sets = session.Exercises.SelectMany(x => x.Sets).ToList();
+        return new HistorySessionDto(
+            session.Id,
+            session.WorkoutPlanId,
+            session.WorkoutPlanNameSnapshot,
+            session.Status.ToString(),
+            session.StartedAt,
+            session.FinishedAt,
+            session.DurationSeconds,
+            session.Exercises.Count,
+            WorkoutMetrics.CompletedSets(sets),
+            WorkoutMetrics.TotalSets(sets),
+            WorkoutMetrics.TotalVolume(sets),
+            session.SessionNotes);
+    }
+}

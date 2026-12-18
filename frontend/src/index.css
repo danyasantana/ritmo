@@ -1,0 +1,162 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Acento (roxo vibrante claro) */
+  --color-pulse-50: #faf5ff;
+  --color-pulse-100: #f2e8ff;
+  --color-pulse-200: #e4ccff;
+  --color-pulse-300: #D4A8FF;
+  --color-pulse-400: #C27CFF;
+  --color-pulse-500: #AC5EF5;
+  --color-pulse-600: #933ee6;
+  --color-pulse-700: #7a2dc4;
+  --color-pulse-800: #6325a0;
+  --color-pulse-900: #4f1f7d;
+
+  /* Compatibilidade: brand aponta para o acento roxo */
+  --color-brand-50: #faf5ff;
+  --color-brand-100: #f2e8ff;
+  --color-brand-200: #e4ccff;
+  --color-brand-300: #D4A8FF;
+  --color-brand-400: #C27CFF;
+  --color-brand-500: #AC5EF5;
+  --color-brand-600: #933ee6;
+  --color-brand-700: #7a2dc4;
+  --color-brand-800: #6325a0;
+  --color-brand-900: #4f1f7d;
+
+  /* Superfícies (tema escuro) */
+  --color-surface-950: #0b0d12;
+  --color-surface-900: #11141b;
+  --color-surface-800: #1a1e28;
+  --color-surface-700: #252a37;
+  --color-surface-600: #323848;
+
+  /* Texto */
+  --color-ink-50: #f5f6fa;
+  --color-ink-100: #e8eaf1;
+  --color-ink-300: #c4cad8;
+  --color-ink-400: #8f96a8;
+  --color-ink-500: #6b7285;
+
+  /* Semânticas */
+  --color-ok: #34d399;
+  --color-warn: #f5a524;
+  --color-danger: #f87171;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-950);
+  color: var(--color-ink-100);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-pulse-400) 35%, transparent);
+  color: white;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-pulse-400);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.print-area {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+
+  .print-area {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    color: #111 !important;
+    background: #fff !important;
+    font-family: var(--font-sans);
+    font-size: 11px;
+  }
+
+  .print-area h1 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+
+  .print-area h2 {
+    font-size: 14px;
+    margin: 18px 0 6px;
+  }
+
+  .print-area p {
+    margin: 0 0 8px;
+  }
+
+  .print-area table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print-area th,
+  .print-area td {
+    border: 1px solid #bbb;
+    padding: 5px 7px;
+    text-align: left;
+  }
+
+  .print-area th {
+    background: #eee;
+  }
+
+  .print-area tr {
+    break-inside: avoid;
+  }
+
+  .print-area .print-muted {
+    color: #555;
+  }
+}
