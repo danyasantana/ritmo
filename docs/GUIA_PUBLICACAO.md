@@ -19,10 +19,13 @@
 
 ## Variáveis/configuração que devem ser ajustadas no ambiente
 
-- `ConnectionStrings:DefaultConnection` — connection string do Postgres do ambiente.
-- `Jwt:Key` — **trocar** o valor de desenvolvimento por uma chave forte (segredo do ambiente). Não commitar segredo real.
-- `Jwt:Issuer` / `Jwt:Audience` — manter coerentes com o ambiente.
-- CORS (`src/Ritmo.Api/Program.cs`): hoje está `AllowAnyOrigin` (ok para dev). Para publicação, restringir às origens reais do frontend.
+Todas podem ser definidas por variáveis de ambiente (sem commitar segredos):
+
+- `ConnectionStrings__DefaultConnection` — connection string do Postgres do ambiente.
+- `Jwt__Key` — **trocar** o valor de desenvolvimento por uma chave forte (segredo do ambiente). O startup avisa se a chave padrão ainda estiver em uso.
+- `Jwt__Issuer` / `Jwt__Audience` — manter coerentes com o ambiente.
+- `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, … — lista de origens permitidas. Sem valor, mantém `AllowAnyOrigin` (padrão local de desenvolvimento).
+- `Seed__DemoUsers=false` — desabilita a criação automática dos usuários demo `admin@ritmo.app` / `dev@ritmo.app` (o padrão local é `true`).
 
 ## Build local (validação antes de publicar)
 
@@ -83,12 +86,11 @@ server {
 }
 ```
 
-## Banco/migrações em produção
+## Banco/migrações em ambiente real
 
-- A API aplica `MigrateAsync()` + seed no startup (inclui usuários de demo). Para ambiente real:
-  - manter a migration;
-  - revisar o seed (usuários `admin/dev` com senha fixa são apenas para demo local) — **decisão crítica antes de publicar**.
-- Faça backup do banco antes de atualizar.
+- `DbSeeder` aplica `MigrateAsync()` e cria exercícios base + usuários demo somente quando `Seed:DemoUsers` é `true` (padrão local) e não há usuários cadastrados.
+- Para ambiente real: definir `Seed__DemoUsers=false`, manter as migrations e fazer backup do banco antes de atualizar.
+- Usuários `admin/dev` com senha fixa existem apenas para demo local — **decisão crítica antes de publicar**.
 
 ## Checklist antes de publicar (recomendado)
 

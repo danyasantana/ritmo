@@ -224,18 +224,18 @@ Dias sem treino não devem ser tratados como falha ou pontuação negativa.
 
 Direção: esportiva, tecnológica, minimalista, com tema escuro e contraste elevado.
 
-Paleta inicial:
+Paleta implementada (alinhada a `PROJECT_DEFINITION.md` e `frontend/src/index.css`):
 | Uso | Cor |
 |---|---|
-| Fundo principal | `#101214` |
-| Superfícies | `#191D20` |
-| Superfícies elevadas | `#22282C` |
-| Destaque | `#B8F34A` |
-| Texto principal | `#F5F5F5` |
-| Texto secundário | `#92999D` |
-| Bordas | `#30383D` |
+| Fundo principal | `#0b0d12` |
+| Superfícies | `#11141b` / `#1a1e28` |
+| Superfícies elevadas | `#252a37` |
+| Destaque (roxo) | `#AC5EF5` / `#C27CFF` |
+| Texto principal | `#f5f6fa` |
+| Texto secundário | `#8f96a8` |
+| Bordas | `#323848` |
 
-Usar Inter ou Manrope, ícones consistentes, gráficos legíveis e animações discretas. Centralizar cores e espaçamentos em tokens CSS.
+Usar Inter (display: Bricolage Grotesque), ícones consistentes, gráficos legíveis e animações discretas. Cores e espaçamentos centralizados em tokens CSS.
 
 Prioridades responsivas:
 1. Modo treino no celular.

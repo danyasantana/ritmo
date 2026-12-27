@@ -10,6 +10,8 @@ public class WorkoutSession
     public string WorkoutPlanNameSnapshot { get; set; } = string.Empty;
     public WorkoutSessionStatus Status { get; set; } = WorkoutSessionStatus.InProgress;
     public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? PausedAt { get; set; }
+    public int PausedDurationSeconds { get; set; }
     public DateTime? FinishedAt { get; set; }
     public int? DurationSeconds { get; set; }
     public string? SessionNotes { get; set; }
@@ -27,6 +29,7 @@ public class WorkoutSessionExercise
     public string ExerciseNameSnapshot { get; set; } = string.Empty;
     public string? MuscleGroupSnapshot { get; set; }
     public int Order { get; set; }
+    public int? RestSeconds { get; set; }
     public string? Notes { get; set; }
 
     public ICollection<WorkoutSet> Sets { get; set; } = new List<WorkoutSet>();
@@ -50,7 +53,8 @@ public enum WorkoutSessionStatus
 {
     InProgress = 0,
     Completed = 1,
-    Canceled = 2
+    Canceled = 2,
+    Paused = 3
 }
 
 public enum WorkoutSetStatus

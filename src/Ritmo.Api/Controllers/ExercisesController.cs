@@ -21,7 +21,7 @@ public class ExercisesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<ExerciseDto>>> List([FromQuery] string? search, [FromQuery] string? muscleGroup, [FromQuery] bool includeArchived = false)
+    public async Task<ActionResult<List<ExerciseDto>>> List([FromQuery] string? search, [FromQuery] string? muscleGroup, [FromQuery] string? equipment, [FromQuery] bool includeArchived = false)
     {
         var userId = User.GetUserId();
         var query = _db.Exercises.AsNoTracking()
@@ -41,6 +41,11 @@ public class ExercisesController : ControllerBase
         if (!string.IsNullOrWhiteSpace(muscleGroup))
         {
             query = query.Where(x => x.PrimaryMuscleGroup == muscleGroup);
+        }
+
+        if (!string.IsNullOrWhiteSpace(equipment))
+        {
+            query = query.Where(x => x.Equipment == equipment);
         }
 
         var items = await query
@@ -139,6 +144,18 @@ public class ExercisesController : ControllerBase
         if (exercise is null) return NotFound();
 
         exercise.IsArchived = true;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/unarchive")]
+    public async Task<IActionResult> Unarchive(Guid id)
+    {
+        var userId = User.GetUserId();
+        var exercise = await _db.Exercises.FirstOrDefaultAsync(x => x.Id == id && x.OwnerUserId == userId && x.Source == ExerciseSource.User);
+        if (exercise is null) return NotFound();
+
+        exercise.IsArchived = false;
         await _db.SaveChangesAsync();
         return NoContent();
     }

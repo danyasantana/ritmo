@@ -78,6 +78,9 @@ O produto conecta três momentos:
 
 ## 8. Status de implementação
 
-- **Fase 0:** auditoria concluída (`docs/FASE_0_AUDITORIA_PIVOT_FITNESS.md`).
-- **Fase 1:** fundação visual/navegação fitness em andamento/concluída no frontend.
-- **Próxima:** Fase 2 (domínio + banco fitness) — requer atenção à configuração de banco local sem Docker.
+MVP concluído e validado localmente (repositório de portfólio no GitHub; sem publicação na web):
+
+- **Fase 0:** auditoria e preparação do pivot (`docs/FASE_0_AUDITORIA_PIVOT_FITNESS.md`).
+- **Fases 1–5:** fundação visual, domínio/schema/API, catálogo/fichas/agenda, execução de sessão, histórico/evolução e exportação (`docs/FASE_*.md`).
+- **Fase 6:** qualidade local, 12 testes de API + 8 testes de frontend, 4 screenshots de portfólio e documentação atualizada (`docs/FASE_6_QUALIDADE_PUBLICACAO.md`).
+- **Fora de escopo (por decisão):** publicação/hosting, recursos pagos e integrações externas.

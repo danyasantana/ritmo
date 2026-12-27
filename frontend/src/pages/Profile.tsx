@@ -1,14 +1,14 @@
 ﻿import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Save, UserRound } from 'lucide-react'
+import { Save, ShieldCheck, Trash2, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../api/client'
 import { useAuth } from '../auth/authHooks'
-import { Button, Card, Input, Label, PageHeader, Skeleton } from '../components/ui'
+import { Button, Card, ConfirmDialog, Input, Label, PageHeader, Skeleton } from '../components/ui'
 import type { UserProfileDto } from '../types'
 
 export function Profile() {
-  const { refreshUser } = useAuth()
+  const { refreshUser, logout } = useAuth()
   const [profile, setProfile] = useState<UserProfileDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -16,6 +16,13 @@ export function Profile() {
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lb'>('kg')
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [vibrationEnabled, setVibrationEnabled] = useState(true)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     void (async () => {
@@ -51,6 +58,44 @@ export function Profile() {
       toast.error(err instanceof Error ? err.message : 'Falha ao salvar perfil.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault()
+    if (newPassword !== confirmPassword) {
+      toast.error('As novas senhas não coincidem.')
+      return
+    }
+    if (newPassword.length < 6) {
+      toast.error('A nova senha deve ter pelo menos 6 caracteres.')
+      return
+    }
+    setChangingPassword(true)
+    try {
+      await api.changePassword(currentPassword, newPassword)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      toast.success('Senha alterada com sucesso.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao alterar senha.')
+    } finally {
+      setChangingPassword(false)
+    }
+  }
+
+  async function handleDeleteAccount() {
+    setDeleting(true)
+    try {
+      await api.deleteAccount(deletePassword)
+      logout()
+      toast.success('Conta e todos os dados excluídos.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao excluir conta.')
+      setDeleteOpen(false)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -114,6 +159,61 @@ export function Profile() {
           </form>
         </Card>
       )}
+
+      <Card>
+        <div className="mb-5 flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-pulse-500/15 text-pulse-300 ring-1 ring-pulse-400/20">
+            <ShieldCheck className="size-5" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink-50">Segurança</h2>
+            <p className="text-sm text-ink-400">Altere sua senha quando quiser.</p>
+          </div>
+        </div>
+        <form onSubmit={handleChangePassword} className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <Label htmlFor="current-password">Senha atual</Label>
+            <Input id="current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+          </div>
+          <div>
+            <Label htmlFor="new-password">Nova senha</Label>
+            <Input id="new-password" type="password" autoComplete="new-password" minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+          </div>
+          <div>
+            <Label htmlFor="confirm-password">Confirmar nova senha</Label>
+            <Input id="confirm-password" type="password" autoComplete="new-password" minLength={6} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+          </div>
+          <div className="sm:col-span-3 sm:flex sm:justify-end">
+            <Button type="submit" variant="secondary" disabled={changingPassword}>{changingPassword ? 'Alterando...' : 'Alterar senha'}</Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card className="border-rose-500/20">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink-50">Excluir conta</h2>
+            <p className="mt-1 text-sm text-ink-400">Apaga definitivamente seu perfil, fichas, exercícios personalizados e histórico de sessões.</p>
+            <div className="mt-3 max-w-xs">
+              <Label htmlFor="delete-password">Confirme sua senha</Label>
+              <Input id="delete-password" type="password" autoComplete="current-password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} required />
+            </div>
+          </div>
+          <Button variant="danger" type="button" disabled={!deletePassword} onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="size-4" /> Excluir conta
+          </Button>
+        </div>
+      </Card>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Excluir conta definitivamente"
+        description="Esta ação não pode ser desfeita: todos os seus dados serão removidos."
+        confirmLabel="Sim, excluir tudo"
+        busy={deleting}
+        onConfirm={handleDeleteAccount}
+      />
     </div>
   )
 }

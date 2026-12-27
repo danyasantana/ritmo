@@ -40,7 +40,7 @@ public class HistoryController : ControllerBase
         var userId = User.GetUserId();
         var query = _db.WorkoutSessions
             .AsNoTracking()
-            .Where(x => x.UserId == userId && x.Status != WorkoutSessionStatus.InProgress);
+            .Where(x => x.UserId == userId && x.Status != WorkoutSessionStatus.InProgress && x.Status != WorkoutSessionStatus.Paused);
 
         if (from.HasValue) query = query.Where(x => x.StartedAt >= from.Value);
         if (to.HasValue) query = query.Where(x => x.StartedAt <= to.Value);

@@ -40,12 +40,12 @@ export function Dashboard() {
         api.getActiveWorkoutSession(),
         api.listWorkoutPlans(),
         api.getSchedule(),
-        api.listWorkoutSessions(),
+        api.listWorkoutSessions({ pageSize: 100 }),
       ])
       setActive(activeSession)
       setPlans(planList)
       setSchedule(scheduleList)
-      setSessions(sessionList)
+      setSessions(sessionList.items)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao carregar dashboard.')
     } finally {
@@ -200,15 +200,15 @@ export function Dashboard() {
           ) : (
             <div className="space-y-2">
               {sessions.slice(0, 5).map((s) => (
-                <Link key={s.id} to={s.status === 'InProgress' ? `/treino/${s.id}` : '/historico'} className="flex items-center justify-between rounded-lg bg-surface-900/40 px-3 py-2.5 transition hover:bg-surface-800">
+                <Link key={s.id} to={s.status === 'InProgress' || s.status === 'Paused' ? `/treino/${s.id}` : '/historico'} className="flex items-center justify-between rounded-lg bg-surface-900/40 px-3 py-2.5 transition hover:bg-surface-800">
                   <div>
                     <p className="text-sm font-medium text-ink-100">{s.workoutPlanName}</p>
                     <p className="text-xs text-ink-500">{formatDate(s.startedAt)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-ink-400">{minutesLabel(s.durationSeconds)}</span>
-                    <Badge tone={s.status === 'Completed' ? 'ok' : s.status === 'InProgress' ? 'accent' : 'default'}>
-                      {s.status === 'Completed' ? 'Concluído' : s.status === 'InProgress' ? 'Em andamento' : 'Cancelado'}
+                    <Badge tone={s.status === 'Completed' ? 'ok' : s.status === 'InProgress' || s.status === 'Paused' ? 'accent' : 'default'}>
+                      {s.status === 'Completed' ? 'Concluído' : s.status === 'InProgress' ? 'Em andamento' : s.status === 'Paused' ? 'Pausado' : 'Cancelado'}
                     </Badge>
                   </div>
                 </Link>

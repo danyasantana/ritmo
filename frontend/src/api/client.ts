@@ -5,6 +5,7 @@
   ExercisePlanUsageDto,
   ExerciseInput,
   HistorySessionDto,
+  LastExerciseRecordDto,
   PagedResult,
   ProgressSummaryDto,
   ScheduleEntryDto,
@@ -81,6 +82,18 @@ export const api = {
   me() {
     return request<UserDto>('/auth/me')
   },
+  changePassword(currentPassword: string, newPassword: string) {
+    return request<void>('/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+  },
+  deleteAccount(password: string) {
+    return request<void>('/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    })
+  },
 
   getProfile() {
     return request<UserProfileDto>('/profile')
@@ -89,10 +102,11 @@ export const api = {
     return request<UserProfileDto>('/profile', { method: 'PUT', body: JSON.stringify(input) })
   },
 
-  listExercises(params?: { search?: string; muscleGroup?: string; includeArchived?: boolean }) {
+  listExercises(params?: { search?: string; muscleGroup?: string; equipment?: string; includeArchived?: boolean }) {
     const q = new URLSearchParams()
     if (params?.search) q.set('search', params.search)
     if (params?.muscleGroup) q.set('muscleGroup', params.muscleGroup)
+    if (params?.equipment) q.set('equipment', params.equipment)
     if (params?.includeArchived) q.set('includeArchived', 'true')
     const suffix = q.toString() ? `?${q.toString()}` : ''
     return request<ExerciseDto[]>(`/exercises${suffix}`)
@@ -111,6 +125,9 @@ export const api = {
   },
   archiveExercise(id: string) {
     return request<void>(`/exercises/${id}/archive`, { method: 'POST' })
+  },
+  unarchiveExercise(id: string) {
+    return request<void>(`/exercises/${id}/unarchive`, { method: 'POST' })
   },
 
   listWorkoutPlans(includeArchived = false) {
@@ -132,6 +149,9 @@ export const api = {
   archiveWorkoutPlan(id: string) {
     return request<void>(`/workout-plans/${id}/archive`, { method: 'POST' })
   },
+  unarchiveWorkoutPlan(id: string) {
+    return request<void>(`/workout-plans/${id}/unarchive`, { method: 'POST' })
+  },
 
   getSchedule() {
     return request<ScheduleEntryDto[]>('/schedule')
@@ -140,12 +160,14 @@ export const api = {
     return request<ScheduleEntryDto[]>('/schedule', { method: 'PUT', body: JSON.stringify({ entries }) })
   },
 
-  listWorkoutSessions(params?: { from?: string; to?: string }) {
+  listWorkoutSessions(params?: { from?: string; to?: string; page?: number; pageSize?: number }) {
     const q = new URLSearchParams()
     if (params?.from) q.set('from', params.from)
     if (params?.to) q.set('to', params.to)
+    if (params?.page) q.set('page', String(params.page))
+    if (params?.pageSize) q.set('pageSize', String(params.pageSize))
     const suffix = q.toString() ? `?${q.toString()}` : ''
-    return request<WorkoutSessionSummaryDto[]>(`/workout-sessions${suffix}`)
+    return request<PagedResult<WorkoutSessionSummaryDto>>(`/workout-sessions${suffix}`)
   },
   getActiveWorkoutSession() {
     return request<WorkoutSessionDetailDto | null>('/workout-sessions/active')
@@ -176,6 +198,15 @@ export const api = {
   },
   cancelWorkoutSession(id: string) {
     return request<WorkoutSessionDetailDto>(`/workout-sessions/${id}/cancel`, { method: 'POST' })
+  },
+  pauseWorkoutSession(id: string) {
+    return request<WorkoutSessionDetailDto>(`/workout-sessions/${id}/pause`, { method: 'POST' })
+  },
+  resumeWorkoutSession(id: string) {
+    return request<WorkoutSessionDetailDto>(`/workout-sessions/${id}/resume`, { method: 'POST' })
+  },
+  getLastExerciseRecord(sessionId: string, exerciseId: string) {
+    return request<LastExerciseRecordDto | null>(`/workout-sessions/${sessionId}/exercises/${exerciseId}/last-record`)
   },
 
   getHistory(params?: { from?: string; to?: string; workoutPlanId?: string; page?: number; pageSize?: number }) {

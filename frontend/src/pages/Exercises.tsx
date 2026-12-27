@@ -1,13 +1,14 @@
 ﻿import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Dumbbell, Pencil, Plus, Archive, Search, Eye } from 'lucide-react'
+import { Dumbbell, Pencil, Plus, Archive, RotateCcw, Search, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../api/client'
 import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, Input, Label, PageHeader, Skeleton, Textarea } from '../components/ui'
 import type { ExerciseDto, ExerciseInput } from '../types'
 
 const MUSCLE_GROUPS = ['Peito', 'Costas', 'Pernas', 'Posterior', 'Glúteos', 'Ombros', 'Bíceps', 'Tríceps', 'Core', 'Panturrilhas', 'Cardio', 'Outro']
+const EQUIPMENT_OPTIONS = ['Barra', 'Halter', 'Halteres', 'Máquina', 'Polia', 'Peso corporal']
 
 const emptyForm: ExerciseInput = {
   name: '',
@@ -23,6 +24,8 @@ export function Exercises() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [muscle, setMuscle] = useState('')
+  const [equipment, setEquipment] = useState('')
+  const [includeArchived, setIncludeArchived] = useState(false)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<ExerciseDto | null>(null)
   const [form, setForm] = useState<ExerciseInput>(emptyForm)
@@ -32,7 +35,12 @@ export function Exercises() {
   async function load() {
     setLoading(true)
     try {
-      const data = await api.listExercises({ search: search || undefined, muscleGroup: muscle || undefined })
+      const data = await api.listExercises({
+        search: search || undefined,
+        muscleGroup: muscle || undefined,
+        equipment: equipment || undefined,
+        includeArchived,
+      })
       setItems(data)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao carregar exercícios.')
@@ -44,7 +52,7 @@ export function Exercises() {
   useEffect(() => {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [muscle])
+  }, [muscle, equipment, includeArchived])
 
   function openCreate() {
     setEditing(null)
@@ -105,7 +113,17 @@ export function Exercises() {
     }
   }
 
-  const filtered = items.filter((x) => x.name.toLowerCase().includes(search.toLowerCase().trim()))
+  const equipmentChoices = Array.from(new Set([...EQUIPMENT_OPTIONS, ...items.map((x) => x.equipment).filter((x): x is string => !!x)]))
+
+  async function unarchive(item: ExerciseDto) {
+    try {
+      await api.unarchiveExercise(item.id)
+      toast.success('Exercício reativado.')
+      await load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao reativar exercício.')
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -123,7 +141,7 @@ export function Exercises() {
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-500" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar exercício..." className="pl-9" aria-label="Buscar exercício" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void load() }} onBlur={() => void load()} placeholder="Buscar exercício..." className="pl-9" aria-label="Buscar exercício" />
           </div>
           <select
             value={muscle}
@@ -134,6 +152,19 @@ export function Exercises() {
             <option value="">Todos os grupos</option>
             {MUSCLE_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
+          <select
+            value={equipment}
+            onChange={(e) => setEquipment(e.target.value)}
+            className="rounded-xl border border-surface-600 bg-surface-900/70 px-3.5 py-2.5 text-sm text-ink-100 outline-none focus:border-pulse-400/60"
+            aria-label="Filtrar por equipamento"
+          >
+            <option value="">Todo equipamento</option>
+            {equipmentChoices.map((e) => <option key={e} value={e}>{e}</option>)}
+          </select>
+          <label className="flex items-center gap-2 px-1 text-sm text-ink-300">
+            <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} className="size-4 accent-violet-500" />
+            Arquivados
+          </label>
         </div>
       </Card>
 
@@ -141,20 +172,23 @@ export function Exercises() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-36" />)}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : items.length === 0 ? (
         <Card>
           <EmptyState icon={<Dumbbell className="size-6" />} text="Nenhum exercício encontrado." action={<Button onClick={openCreate} type="button"><Plus className="size-4" /> Criar exercício</Button>} />
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((item) => (
+          {items.map((item) => (
             <Card key={item.id} className="flex flex-col">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-display text-lg font-semibold text-ink-50">{item.name}</h3>
                   <p className="mt-1 text-sm text-ink-400">{item.primaryMuscleGroup}{item.equipment ? ` • ${item.equipment}` : ''}</p>
                 </div>
-                <Badge tone={item.source === 'Global' ? 'accent' : 'default'}>{item.source === 'Global' ? 'Catálogo' : 'Meu'}</Badge>
+                <div className="flex flex-col items-end gap-1">
+                  <Badge tone={item.source === 'Global' ? 'accent' : 'default'}>{item.source === 'Global' ? 'Catálogo' : 'Meu'}</Badge>
+                  {item.isArchived && <Badge tone="warn">Arquivado</Badge>}
+                </div>
               </div>
               {item.description && <p className="mt-3 line-clamp-2 text-sm text-ink-400">{item.description}</p>}
               <div className="mt-4 flex items-center gap-2">
@@ -166,9 +200,15 @@ export function Exercises() {
                     <Button variant="secondary" type="button" onClick={() => openEdit(item)} className="px-3 py-2">
                       <Pencil className="size-4" /> Editar
                     </Button>
-                    <Button variant="ghost" type="button" onClick={() => setArchiving(item)} className="px-3 py-2 text-rose-300 hover:text-rose-200">
-                      <Archive className="size-4" /> Arquivar
-                    </Button>
+                    {item.isArchived ? (
+                      <Button variant="ghost" type="button" onClick={() => void unarchive(item)} className="px-3 py-2">
+                        <RotateCcw className="size-4" /> Reativar
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" type="button" onClick={() => setArchiving(item)} className="px-3 py-2 text-rose-300 hover:text-rose-200">
+                        <Archive className="size-4" /> Arquivar
+                      </Button>
+                    )}
                   </>
                 )}
                 {item.source === 'Global' && <p className="text-xs text-ink-500">Exercício do catálogo (somente leitura).</p>}

@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Archive, Copy, Dumbbell, Pencil, Play, Plus } from 'lucide-react'
+import { Archive, Copy, Dumbbell, Pencil, Play, Plus, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../api/client'
 import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, Input, Label, PageHeader, Skeleton, Textarea } from '../components/ui'
@@ -28,12 +28,13 @@ export function WorkoutPlans() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [saving, setSaving] = useState(false)
+  const [includeArchived, setIncludeArchived] = useState(false)
   const [archiving, setArchiving] = useState<WorkoutPlanSummaryDto | null>(null)
 
   async function load() {
     setLoading(true)
     try {
-      setPlans(await api.listWorkoutPlans())
+      setPlans(await api.listWorkoutPlans(includeArchived))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao carregar fichas.')
     } finally {
@@ -46,7 +47,7 @@ export function WorkoutPlans() {
       await load()
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [includeArchived])
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault()
@@ -100,11 +101,21 @@ export function WorkoutPlans() {
     if (!archiving) return
     try {
       await api.archiveWorkoutPlan(archiving.id)
-      setPlans((prev) => prev.filter((p) => p.id !== archiving.id))
-      toast.success('Ficha arquivada.')
+      toast.success('Ficha arquivada e removida da agenda.')
       setArchiving(null)
+      await load()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao arquivar ficha.')
+    }
+  }
+
+  async function unarchive(plan: WorkoutPlanSummaryDto) {
+    try {
+      await api.unarchiveWorkoutPlan(plan.id)
+      toast.success('Ficha reativada.')
+      await load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao reativar ficha.')
     }
   }
 
@@ -113,7 +124,15 @@ export function WorkoutPlans() {
       <PageHeader
         title="Meus treinos"
         subtitle="Crie e organize suas fichas de treino."
-        action={<Button type="button" onClick={() => setOpen(true)}><Plus className="size-4" /> Nova ficha</Button>}
+        action={
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-ink-300">
+              <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} className="size-4 accent-violet-500" />
+              Arquivadas
+            </label>
+            <Button type="button" onClick={() => setOpen(true)}><Plus className="size-4" /> Nova ficha</Button>
+          </div>
+        }
       />
 
       {loading ? (
@@ -131,23 +150,32 @@ export function WorkoutPlans() {
                   <h3 className="font-display text-lg font-semibold text-ink-50">{plan.name}</h3>
                   <p className="mt-1 text-sm text-ink-400 line-clamp-2">{plan.description || 'Sem descrição.'}</p>
                 </div>
-                <Badge tone="accent">{plan.exerciseCount} exercícios</Badge>
+                <div className="flex flex-col items-end gap-1">
+                  <Badge tone="accent">{plan.exerciseCount} exercícios</Badge>
+                  {plan.isArchived && <Badge tone="warn">Arquivada</Badge>}
+                </div>
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-2">
-                {plan.exerciseCount > 0 && (
+                {plan.exerciseCount > 0 && !plan.isArchived && (
                   <Button type="button" className="px-3 py-2" disabled={startingPlanId === plan.id} onClick={() => void handleStart(plan.id)}>
                     <Play className="size-4" /> {startingPlanId === plan.id ? 'Iniciando...' : 'Iniciar sessão'}
                   </Button>
                 )}
                 <Link to={`/treinos/${plan.id}`} className="inline-flex items-center gap-2 rounded-xl border border-surface-600 px-3 py-2 text-sm font-medium text-ink-100 hover:bg-surface-700/60">
-                  <Pencil className="size-4" /> Montar ficha
+                  <Pencil className="size-4" /> {plan.isArchived ? 'Visualizar ficha' : 'Montar ficha'}
                 </Link>
                 <Button variant="secondary" type="button" className="px-3 py-2" onClick={() => void handleDuplicate(plan.id)}>
                   <Copy className="size-4" /> Duplicar
                 </Button>
-                <Button variant="ghost" type="button" className="px-3 py-2 text-rose-300 hover:text-rose-200" onClick={() => setArchiving(plan)}>
-                  <Archive className="size-4" /> Arquivar
-                </Button>
+                {plan.isArchived ? (
+                  <Button variant="ghost" type="button" className="px-3 py-2" onClick={() => void unarchive(plan)}>
+                    <RotateCcw className="size-4" /> Reativar
+                  </Button>
+                ) : (
+                  <Button variant="ghost" type="button" className="px-3 py-2 text-rose-300 hover:text-rose-200" onClick={() => setArchiving(plan)}>
+                    <Archive className="size-4" /> Arquivar
+                  </Button>
+                )}
               </div>
             </Card>
           ))}

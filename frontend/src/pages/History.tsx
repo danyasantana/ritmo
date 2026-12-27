@@ -22,7 +22,7 @@ function decimal(value: number): string {
 }
 
 function statusLabel(status: HistorySessionDto['status']): string {
-  return status === 'Completed' ? 'Concluído' : status === 'Canceled' ? 'Cancelado' : 'Em andamento'
+  return status === 'Completed' ? 'Concluído' : status === 'Canceled' ? 'Cancelado' : status === 'Paused' ? 'Pausado' : 'Em andamento'
 }
 
 function toIsoDate(value: string, endOfDay = false): string | undefined {

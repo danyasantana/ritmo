@@ -70,6 +70,65 @@ public class AuthController : ControllerBase
     }
 
     [Authorize]
+    [HttpPut("password")]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    {
+        var userId = User.GetUserId();
+        var user = await _db.Users.FirstOrDefaultAsync(x => x.Id == userId);
+        if (user is null) return Unauthorized();
+
+        if (request.NewPassword.Length is < 6 or > 100)
+        {
+            return BadRequest(new { message = "A nova senha deve ter entre 6 e 100 caracteres." });
+        }
+
+        if (!_hasher.Verify(request.CurrentPassword, user.PasswordHash))
+        {
+            return BadRequest(new { message = "Senha atual inválida." });
+        }
+
+        user.PasswordHash = _hasher.Hash(request.NewPassword);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [Authorize]
+    [HttpDelete("account")]
+    public async Task<IActionResult> DeleteAccount(DeleteAccountRequest request)
+    {
+        var userId = User.GetUserId();
+        var user = await _db.Users.FirstOrDefaultAsync(x => x.Id == userId);
+        if (user is null) return Unauthorized();
+
+        if (!_hasher.Verify(request.Password, user.PasswordHash))
+        {
+            return BadRequest(new { message = "Senha inválida." });
+        }
+
+        await using var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+
+        var sessions = await _db.WorkoutSessions.Where(x => x.UserId == userId).ToListAsync();
+        var schedule = await _db.WeeklyScheduleEntries.Where(x => x.UserId == userId).ToListAsync();
+        var plans = await _db.WorkoutPlans.Where(x => x.UserId == userId).ToListAsync();
+        _db.WorkoutSessions.RemoveRange(sessions);
+        _db.WeeklyScheduleEntries.RemoveRange(schedule);
+        _db.WorkoutPlans.RemoveRange(plans);
+        await _db.SaveChangesAsync();
+
+        var exercises = await _db.Exercises.Where(x => x.OwnerUserId == userId).ToListAsync();
+        var profile = await _db.UserProfiles.FirstOrDefaultAsync(x => x.UserId == userId);
+        if (profile is not null) _db.UserProfiles.Remove(profile);
+        _db.Exercises.RemoveRange(exercises);
+        _db.Users.Remove(user);
+        await _db.SaveChangesAsync();
+
+        if (transaction is not null) await transaction.CommitAsync();
+        return NoContent();
+    }
+
+    [Authorize]
     [HttpGet("me")]
     public async Task<IActionResult> Me()
     {

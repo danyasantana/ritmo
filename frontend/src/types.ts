@@ -103,7 +103,7 @@ export interface ScheduleEntryDto {
   workoutPlanName: string | null
 }
 
-export type WorkoutSessionStatus = 'InProgress' | 'Completed' | 'Canceled'
+export type WorkoutSessionStatus = 'InProgress' | 'Completed' | 'Canceled' | 'Paused'
 export type WorkoutSetStatus = 'Planned' | 'Completed' | 'Skipped'
 
 export interface WorkoutSetDto {
@@ -123,8 +123,22 @@ export interface WorkoutSessionExerciseDto {
   exerciseName: string
   muscleGroup: string | null
   order: number
+  restSeconds: number | null
   notes: string | null
   sets: WorkoutSetDto[]
+}
+
+export interface LastSetRecordDto {
+  order: number
+  reps: number | null
+  load: number | null
+  status: WorkoutSetStatus
+}
+
+export interface LastExerciseRecordDto {
+  startedAt: string
+  workoutPlanName: string
+  sets: LastSetRecordDto[]
 }
 
 export interface WorkoutSessionSummaryDto {
@@ -144,6 +158,9 @@ export interface WorkoutSessionDetailDto {
   workoutPlanName: string
   status: WorkoutSessionStatus
   startedAt: string
+  pausedAt: string | null
+  pausedDurationSeconds: number
+  elapsedSeconds: number
   finishedAt: string | null
   durationSeconds: number | null
   sessionNotes: string | null

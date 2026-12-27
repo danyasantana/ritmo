@@ -87,7 +87,8 @@ export function Progress() {
     toast.success('CSV exportado.')
   }
 
-  const maxPoint = Math.max(1, ...(exercise?.points.map((p) => p.bestLoad ?? 0) ?? []))
+  const maxLoad = Math.max(1, ...(exercise?.points.map((p) => p.bestLoad ?? 0) ?? []))
+  const maxReps = Math.max(1, ...(exercise?.points.map((p) => p.totalReps ?? 0) ?? []))
 
   return (
     <div className="space-y-6">
@@ -117,7 +118,7 @@ export function Progress() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Sessões concluídas" value={String(summary.totalSessions)} hint={`${summary.sessionsThisWeek} nesta semana`} accent />
-            <StatCard label="Volume total" value={`${decimal(summary.totalVolume)} ${unit}`} hint="Somas das séries concluídas" />
+            <StatCard label="Volume total" value={`${decimal(summary.totalVolume)} ${unit}`} hint="Soma de repetições × carga nas séries concluídas" />
             <StatCard label="Séries concluídas" value={String(summary.completedSets)} hint={`${summary.totalSets} séries planejadas`} />
             <StatCard label="Tempo médio" value={summary.averageDurationSeconds ? `${Math.round(summary.averageDurationSeconds / 60)} min` : '—'} hint="Por sessão concluída" />
           </div>
@@ -202,18 +203,39 @@ export function Progress() {
                     <Badge tone="ok">{decimal(exercise.totalVolume)} {unit} acumulados</Badge>
                   </div>
 
-                  <div className="flex h-28 items-end gap-2">
-                    {exercise.points.map((point) => (
-                      <div key={point.sessionId} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                        <span className="text-[10px] text-ink-400">{point.bestLoad ?? ''}</span>
-                        <div
-                          className="w-full rounded-t bg-pulse-400"
-                          style={{ height: `${Math.max(4, ((point.bestLoad ?? 0) / maxPoint) * 100)}%` }}
-                          title={`${dateLabel(point.startedAt)}: ${point.bestLoad ?? 0} ${unit}`}
-                        />
-                        <span className="text-[10px] text-ink-500">{dateLabel(point.startedAt)}</span>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <p className="mb-2 text-xs font-medium text-ink-300">Melhor carga ({unit})</p>
+                      <div className="flex h-28 items-end gap-2">
+                        {exercise.points.map((point) => (
+                          <div key={point.sessionId} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                            <span className="text-[10px] text-ink-400">{point.bestLoad ?? ''}</span>
+                            <div
+                              className="w-full rounded-t bg-pulse-400"
+                              style={{ height: `${Math.max(4, ((point.bestLoad ?? 0) / maxLoad) * 100)}%` }}
+                              title={`${dateLabel(point.startedAt)}: ${point.bestLoad ?? 0} ${unit}`}
+                            />
+                            <span className="text-[10px] text-ink-500">{dateLabel(point.startedAt)}</span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    </div>
+                    <div>
+                      <p className="mb-2 text-xs font-medium text-ink-300">Repetições totais</p>
+                      <div className="flex h-28 items-end gap-2">
+                        {exercise.points.map((point) => (
+                          <div key={point.sessionId} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                            <span className="text-[10px] text-ink-400">{point.totalReps}</span>
+                            <div
+                              className="w-full rounded-t bg-emerald-400"
+                              style={{ height: `${Math.max(4, (point.totalReps / maxReps) * 100)}%` }}
+                              title={`${dateLabel(point.startedAt)}: ${point.totalReps} repetições`}
+                            />
+                            <span className="text-[10px] text-ink-500">{dateLabel(point.startedAt)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="mt-4 space-y-2">

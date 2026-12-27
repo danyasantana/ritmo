@@ -4,14 +4,8 @@ import { CheckCircle2, ChevronLeft, Clock3, Pause, Play, RotateCcw, Square, Time
 import { toast } from 'sonner'
 import { api } from '../api/client'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Input, Label, PageHeader, Skeleton, Textarea } from '../components/ui'
-import type { UserProfileDto, WorkoutSessionDetailDto, WorkoutSessionExerciseDto, WorkoutSetDto, WorkoutSetStatus } from '../types'
-
-function fmtClock(totalSeconds: number) {
-  const s = Math.max(0, Math.floor(totalSeconds))
-  const mm = Math.floor(s / 60).toString().padStart(2, '0')
-  const ss = (s % 60).toString().padStart(2, '0')
-  return `${mm}:${ss}`
-}
+import { fmtClock, formatLastRecord, statusLabel } from '../lib/session'
+import type { LastExerciseRecordDto, UserProfileDto, WorkoutSessionDetailDto, WorkoutSessionExerciseDto, WorkoutSetDto, WorkoutSetStatus } from '../types'
 
 function playBeep(enabled: boolean) {
   if (!enabled) return
@@ -55,11 +49,14 @@ export function WorkoutSession() {
   const [session, setSession] = useState<WorkoutSessionDetailDto | null>(null)
   const [exercises, setExercises] = useState<LocalExercise[]>([])
   const [profile, setProfile] = useState<UserProfileDto | null>(null)
+  const [lastRecords, setLastRecords] = useState<Record<string, LastExerciseRecordDto | null>>({})
   const [loading, setLoading] = useState(true)
   const [finishing, setFinishing] = useState(false)
+  const [togglingPause, setTogglingPause] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [sessionNotes, setSessionNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
   const [restSecondsDefault, setRestSecondsDefault] = useState(60)
   const [restRemaining, setRestRemaining] = useState(0)
@@ -76,7 +73,13 @@ export function WorkoutSession() {
         setSession(s)
         setExercises(s.exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x })) })))
         setSessionNotes(s.sessionNotes ?? '')
+        setElapsedSeconds(s.elapsedSeconds)
         setProfile(p)
+
+        const records = await Promise.all(
+          s.exercises.map((e) => api.getLastExerciseRecord(s.id, e.id).catch(() => null)),
+        )
+        setLastRecords(Object.fromEntries(s.exercises.map((e, i) => [e.id, records[i]])))
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Falha ao carregar sessão.')
       } finally {
@@ -84,6 +87,12 @@ export function WorkoutSession() {
       }
     })()
   }, [sessionId])
+
+  useEffect(() => {
+    if (session?.status !== 'InProgress') return
+    const id = window.setInterval(() => setElapsedSeconds((prev) => prev + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [session?.status])
 
   useEffect(() => {
     if (!restRunning) return
@@ -109,6 +118,7 @@ export function WorkoutSession() {
   }, [restRemaining, restRunning, profile])
 
   const canEdit = session?.status === 'InProgress'
+  const isPaused = session?.status === 'Paused'
   const completedSets = useMemo(() => exercises.flatMap((e) => e.sets).filter((s) => s.status === 'Completed').length, [exercises])
   const totalSets = useMemo(() => exercises.flatMap((e) => e.sets).length, [exercises])
   const totalVolume = useMemo(() => exercises.flatMap((e) => e.sets).reduce((sum, s) => sum + ((s.reps ?? 0) * (s.load ?? 0)), 0), [exercises])
@@ -130,7 +140,7 @@ export function WorkoutSession() {
     setRestRunning(true)
   }
 
-  async function saveExercise(exercise: LocalExercise) {
+  async function saveExercise(exercise: LocalExercise, silent = false) {
     if (!sessionId || !canEdit) return
     setExercises((prev) => prev.map((e) => e.id === exercise.id ? { ...e, saving: true } : e))
     try {
@@ -145,8 +155,7 @@ export function WorkoutSession() {
         })),
       })
       setSession(updated)
-      setExercises(updated.exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x })) })))
-      toast.success('Séries salvas.')
+      if (!silent) toast.success('Séries salvas.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao salvar séries.')
     } finally {
@@ -168,12 +177,29 @@ export function WorkoutSession() {
     }
   }
 
+  async function togglePause() {
+    if (!sessionId) return
+    setTogglingPause(true)
+    try {
+      const updated = isPaused
+        ? await api.resumeWorkoutSession(sessionId)
+        : await api.pauseWorkoutSession(sessionId)
+      setSession(updated)
+      setElapsedSeconds(updated.elapsedSeconds)
+      if (isPaused) setRestRunning(false)
+      toast.success(isPaused ? 'Sessão retomada.' : 'Sessão pausada.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao atualizar sessão.')
+    } finally {
+      setTogglingPause(false)
+    }
+  }
+
   async function finishSession() {
     if (!sessionId) return
     setFinishing(true)
     try {
-      const updated = await api.finishWorkoutSession(sessionId, sessionNotes.trim() || null)
-      setSession(updated)
+      await api.finishWorkoutSession(sessionId, sessionNotes.trim() || null)
       toast.success('Treino concluído!')
       navigate('/historico')
     } catch (err) {
@@ -210,15 +236,19 @@ export function WorkoutSession() {
         </button>
         <PageHeader
           title={session.workoutPlanName}
-          subtitle={canEdit ? 'Registre suas séries e marque o descanso entre elas.' : 'Sessão finalizada (visualização).'}
+          subtitle={canEdit ? 'Registre suas séries e marque o descanso entre elas.' : isPaused ? 'Sessão pausada. Retome para continuar registrando.' : 'Sessão finalizada (visualização).'}
           action={
-            canEdit ? (
-              <div className="flex items-center gap-2">
+            canEdit || isPaused ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" type="button" onClick={() => void togglePause()} disabled={togglingPause}>
+                  {isPaused ? <Play className="size-4" /> : <Pause className="size-4" />}
+                  {isPaused ? 'Retomar sessão' : 'Pausar sessão'}
+                </Button>
                 <Button variant="secondary" type="button" onClick={() => setCancelOpen(true)}>Cancelar sessão</Button>
-                <Button type="button" onClick={finishSession} disabled={finishing}><CheckCircle2 className="size-4" /> {finishing ? 'Concluindo...' : 'Concluir treino'}</Button>
+                <Button type="button" onClick={() => void finishSession()} disabled={finishing}><CheckCircle2 className="size-4" /> {finishing ? 'Concluindo...' : 'Concluir treino'}</Button>
               </div>
             ) : (
-              <Badge tone={session.status === 'Completed' ? 'ok' : 'default'}>{session.status === 'Completed' ? 'Concluído' : 'Cancelado'}</Badge>
+              <Badge tone={session.status === 'Completed' ? 'ok' : 'default'}>{statusLabel(session.status)}</Badge>
             )
           }
         />
@@ -229,79 +259,91 @@ export function WorkoutSession() {
           <Card className="flex flex-wrap items-center gap-4">
             <div><p className="text-xs text-ink-500">Progresso</p><p className="font-display text-xl font-semibold text-ink-50">{completedSets}/{totalSets} séries</p></div>
             <div><p className="text-xs text-ink-500">Volume</p><p className="font-display text-xl font-semibold text-ink-50">{totalVolume > 0 ? `${totalVolume.toLocaleString('pt-BR')} ${weightUnit}` : '—'}</p></div>
-            <div><p className="text-xs text-ink-500">Status</p><p className="text-sm text-ink-200">{session.status === 'InProgress' ? 'Em andamento' : session.status === 'Completed' ? 'Concluído' : 'Cancelado'}</p></div>
+            <div><p className="text-xs text-ink-500">Tempo decorrido</p><p className="font-display text-xl font-semibold text-ink-50">{fmtClock(elapsedSeconds)}</p></div>
+            <div><p className="text-xs text-ink-500">Status</p><p className="text-sm text-ink-200">{statusLabel(session.status)}</p></div>
           </Card>
 
-          {exercises.map((exercise, exIndex) => (
-            <Card key={exercise.id}>
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-semibold text-ink-50">{exIndex + 1}. {exercise.exerciseName}</h2>
-                    {exercise.muscleGroup && <Badge tone="accent">{exercise.muscleGroup}</Badge>}
+          {exercises.map((exercise, exIndex) => {
+            const last = lastRecords[exercise.id]
+            const suggestedRest = exercise.restSeconds ?? restSecondsDefault
+            return (
+              <Card key={exercise.id}>
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-display text-lg font-semibold text-ink-50">{exIndex + 1}. {exercise.exerciseName}</h2>
+                      {exercise.muscleGroup && <Badge tone="accent">{exercise.muscleGroup}</Badge>}
+                    </div>
+                    <p className="mt-1 text-sm text-ink-400">
+                      {exercise.sets.length} séries planejadas{suggestedRest ? ` • descanso sugerido: ${suggestedRest}s` : ''}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-500">
+                      {last ? `Último registro: ${formatLastRecord(last, weightUnit)}` : 'Sem registro anterior deste exercício.'}
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm text-ink-400">{exercise.sets.length} séries planejadas</p>
+                  {canEdit && (
+                    <div className="flex items-center gap-2">
+                      <Button type="button" variant="secondary" className="px-3 py-2" onClick={() => startRest(suggestedRest, exercise.exerciseName)}>
+                        <Clock3 className="size-4" /> Descanso
+                      </Button>
+                      <Button type="button" variant="ghost" className="px-3 py-2" onClick={() => void saveExercise(exercise)} disabled={exercise.saving}>
+                        {exercise.saving ? 'Salvando...' : 'Salvar séries'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                {canEdit && (
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="secondary" className="px-3 py-2" onClick={() => startRest(restSecondsDefault, exercise.exerciseName)}>
-                      <Clock3 className="size-4" /> Descanso
-                    </Button>
-                    <Button type="button" variant="ghost" className="px-3 py-2" onClick={() => void saveExercise(exercise)} disabled={exercise.saving}>
-                      {exercise.saving ? 'Salvando...' : 'Salvar séries'}
-                    </Button>
-                  </div>
-                )}
-              </div>
 
-              <div className="space-y-2">
-                {exercise.sets.map((set, setIndex) => (
-                  <div key={set.id} className={`grid grid-cols-1 gap-2 rounded-xl border p-3 sm:grid-cols-[72px_1fr_1fr_140px_1fr] sm:items-end ${set.status === 'Completed' ? 'border-emerald-500/20 bg-emerald-500/5' : set.status === 'Skipped' ? 'border-amber-500/20 bg-amber-500/5' : 'border-surface-700/70 bg-surface-900/40'}`}>
-                    <div>
-                      <p className="text-xs text-ink-500">Série</p>
-                      <p className="mt-1 text-sm font-medium text-ink-100">{setIndex + 1}</p>
-                      {set.plannedReps && <p className="text-[11px] text-ink-500">Meta: {set.plannedReps}</p>}
+                <div className="space-y-2">
+                  {exercise.sets.map((set, setIndex) => (
+                    <div key={set.id} className={`grid grid-cols-1 gap-2 rounded-xl border p-3 sm:grid-cols-[72px_1fr_1fr_140px_1fr] sm:items-end ${set.status === 'Completed' ? 'border-emerald-500/20 bg-emerald-500/5' : set.status === 'Skipped' ? 'border-amber-500/20 bg-amber-500/5' : 'border-surface-700/70 bg-surface-900/40'}`}>
+                      <div>
+                        <p className="text-xs text-ink-500">Série</p>
+                        <p className="mt-1 text-sm font-medium text-ink-100">{setIndex + 1}</p>
+                        {set.plannedReps && <p className="text-[11px] text-ink-500">Meta: {set.plannedReps}</p>}
+                      </div>
+                      <div>
+                        <Label htmlFor={`reps-${set.id}`}>Reps</Label>
+                        <Input id={`reps-${set.id}`} type="number" min={0} value={set.reps ?? ''} disabled={!canEdit} onChange={(e) => updateSet(exercise.id, set.id, { reps: e.target.value === '' ? null : Number(e.target.value) })} onBlur={() => void saveExercise(exercise, true)} />
+                      </div>
+                      <div>
+                        <Label htmlFor={`load-${set.id}`}>Carga ({weightUnit})</Label>
+                        <Input id={`load-${set.id}`} type="number" min={0} step="0.5" value={set.load ?? ''} disabled={!canEdit} onChange={(e) => updateSet(exercise.id, set.id, { load: e.target.value === '' ? null : Number(e.target.value) })} onBlur={() => void saveExercise(exercise, true)} />
+                      </div>
+                      <div>
+                        <Label htmlFor={`status-${set.id}`}>Status</Label>
+                        <select
+                          id={`status-${set.id}`}
+                          value={set.status}
+                          disabled={!canEdit}
+                          onChange={(e) => {
+                            const status = e.target.value as WorkoutSetStatus
+                            const next = { ...exercise, sets: exercise.sets.map((s) => s.id === set.id ? { ...s, status } : s) }
+                            updateSet(exercise.id, set.id, { status })
+                            void saveExercise(next, true)
+                            if (status === 'Completed') startRest(suggestedRest, exercise.exerciseName)
+                          }}
+                          className="w-full rounded-xl border border-surface-600 bg-surface-900/70 px-3.5 py-2.5 text-sm text-ink-100 outline-none focus:border-pulse-400/60 disabled:opacity-60"
+                        >
+                          <option value="Planned">Planejada</option>
+                          <option value="Completed">Concluída</option>
+                          <option value="Skipped">Pulada</option>
+                        </select>
+                      </div>
+                      <div>
+                        <Label htmlFor={`note-${set.id}`}>Obs. da série</Label>
+                        <Input id={`note-${set.id}`} value={set.notes ?? ''} disabled={!canEdit} onChange={(e) => updateSet(exercise.id, set.id, { notes: e.target.value })} onBlur={() => void saveExercise(exercise, true)} placeholder="Opcional" />
+                      </div>
                     </div>
-                    <div>
-                      <Label htmlFor={`reps-${set.id}`}>Reps</Label>
-                      <Input id={`reps-${set.id}`} type="number" min={0} value={set.reps ?? ''} disabled={!canEdit} onChange={(e) => updateSet(exercise.id, set.id, { reps: e.target.value === '' ? null : Number(e.target.value) })} />
-                    </div>
-                    <div>
-                      <Label htmlFor={`load-${set.id}`}>Carga ({weightUnit})</Label>
-                      <Input id={`load-${set.id}`} type="number" min={0} step="0.5" value={set.load ?? ''} disabled={!canEdit} onChange={(e) => updateSet(exercise.id, set.id, { load: e.target.value === '' ? null : Number(e.target.value) })} />
-                    </div>
-                    <div>
-                      <Label htmlFor={`status-${set.id}`}>Status</Label>
-                      <select
-                        id={`status-${set.id}`}
-                        value={set.status}
-                        disabled={!canEdit}
-                        onChange={(e) => {
-                          const status = e.target.value as WorkoutSetStatus
-                          updateSet(exercise.id, set.id, { status })
-                          if (status === 'Completed') startRest(restSecondsDefault, exercise.exerciseName)
-                        }}
-                        className="w-full rounded-xl border border-surface-600 bg-surface-900/70 px-3.5 py-2.5 text-sm text-ink-100 outline-none focus:border-pulse-400/60 disabled:opacity-60"
-                      >
-                        <option value="Planned">Planejada</option>
-                        <option value="Completed">Concluída</option>
-                        <option value="Skipped">Pulada</option>
-                      </select>
-                    </div>
-                    <div>
-                      <Label htmlFor={`note-${set.id}`}>Obs. da série</Label>
-                      <Input id={`note-${set.id}`} value={set.notes ?? ''} disabled={!canEdit} onChange={(e) => updateSet(exercise.id, set.id, { notes: e.target.value })} placeholder="Opcional" />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
 
-              <div className="mt-4">
-                <Label htmlFor={`exnote-${exercise.id}`}>Observação do exercício</Label>
-                <Textarea id={`exnote-${exercise.id}`} rows={2} value={exercise.notes ?? ''} disabled={!canEdit} onChange={(e) => setExercises((prev) => prev.map((x) => x.id === exercise.id ? { ...x, notes: e.target.value } : x))} placeholder="Como foi a execução, ajustes, etc." />
-              </div>
-            </Card>
-          ))}
+                <div className="mt-4">
+                  <Label htmlFor={`exnote-${exercise.id}`}>Observação do exercício</Label>
+                  <Textarea id={`exnote-${exercise.id}`} rows={2} value={exercise.notes ?? ''} disabled={!canEdit} onChange={(e) => setExercises((prev) => prev.map((x) => x.id === exercise.id ? { ...x, notes: e.target.value } : x))} onBlur={() => void saveExercise(exercise, true)} placeholder="Como foi a execução, ajustes, etc." />
+                </div>
+              </Card>
+            )
+          })}
 
           <Card>
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -309,7 +351,7 @@ export function WorkoutSession() {
                 <h2 className="text-sm font-semibold text-ink-100">Observação da sessão</h2>
                 <p className="text-xs text-ink-500">Anote como foi o treino no geral.</p>
               </div>
-              {canEdit && <Button type="button" variant="secondary" onClick={saveSessionNotes} disabled={savingNotes}>{savingNotes ? 'Salvando...' : 'Salvar observação'}</Button>}
+              {canEdit && <Button type="button" variant="secondary" onClick={() => void saveSessionNotes()} disabled={savingNotes}>{savingNotes ? 'Salvando...' : 'Salvar observação'}</Button>}
             </div>
             <Textarea rows={4} value={sessionNotes} onChange={(e) => setSessionNotes(e.target.value)} disabled={!canEdit} placeholder="Ex.: boa energia, aumentei carga no supino..." />
           </Card>
@@ -359,9 +401,9 @@ export function WorkoutSession() {
           <Card>
             <p className="text-sm font-semibold text-ink-100">Dicas rápidas</p>
             <ul className="mt-3 space-y-2 text-sm text-ink-400">
-              <li>• Marque a série como <span className="text-ink-200">Concluída</span> para iniciar o descanso automaticamente.</li>
-              <li>• Use <span className="text-ink-200">Salvar séries</span> no exercício para registrar no servidor.</li>
-              <li>• Você pode sair e voltar: a sessão continua ativa.</li>
+              <li>• Marque a série como <span className="text-ink-200">Concluída</span> para iniciar o descanso sugerido pela ficha.</li>
+              <li>• As séries são salvas automaticamente ao sair do campo.</li>
+              <li>• Você pode pausar a sessão, sair e voltar depois.</li>
             </ul>
           </Card>
         </div>

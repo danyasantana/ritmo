@@ -57,7 +57,7 @@ export function Schedule() {
     void (async () => {
       try {
         const range = monthRange(cursor)
-        setMonthSessions(await api.listWorkoutSessions(range))
+        setMonthSessions((await api.listWorkoutSessions({ ...range, pageSize: 100 })).items)
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Falha ao carregar sessões do mês.')
       }
@@ -220,12 +220,12 @@ export function Schedule() {
                   {selectedSessions.map((session) => (
                     <Link
                       key={session.id}
-                      to={session.status === 'InProgress' ? `/treino/${session.id}` : '/historico'}
+                      to={session.status === 'InProgress' || session.status === 'Paused' ? `/treino/${session.id}` : '/historico'}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-900/40 px-3 py-2.5 text-sm text-ink-200 transition hover:bg-surface-800"
                     >
                       <span>{session.workoutPlanName} • {new Date(session.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-                      <Badge tone={session.status === 'Completed' ? 'ok' : session.status === 'InProgress' ? 'accent' : 'warn'}>
-                        {session.status === 'Completed' ? 'Concluído' : session.status === 'InProgress' ? 'Em andamento' : 'Cancelado'}
+                      <Badge tone={session.status === 'Completed' ? 'ok' : session.status === 'InProgress' || session.status === 'Paused' ? 'accent' : 'warn'}>
+                        {session.status === 'Completed' ? 'Concluído' : session.status === 'InProgress' ? 'Em andamento' : session.status === 'Paused' ? 'Pausado' : 'Cancelado'}
                       </Badge>
                     </Link>
                   ))}

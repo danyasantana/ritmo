@@ -81,8 +81,28 @@ public class WorkoutPlansController : ControllerBase
         plan.Name = request.Name.Trim();
         plan.Description = Normalize(request.Description);
         plan.UpdatedAt = DateTime.UtcNow;
-        _db.WorkoutPlanExercises.RemoveRange(plan.Exercises);
-        plan.Exercises = BuildPlanExercises(request.Exercises);
+
+        var existing = plan.Exercises.OrderBy(x => x.Order).ToList();
+        var incoming = BuildPlanExercises(request.Exercises);
+        var shared = Math.Min(existing.Count, incoming.Count);
+        for (var i = 0; i < shared; i++)
+        {
+            existing[i].ExerciseId = incoming[i].ExerciseId;
+            existing[i].Order = i;
+            existing[i].PlannedSets = incoming[i].PlannedSets;
+            existing[i].PlannedReps = incoming[i].PlannedReps;
+            existing[i].RestSeconds = incoming[i].RestSeconds;
+            existing[i].Notes = incoming[i].Notes;
+        }
+        if (existing.Count > shared)
+        {
+            _db.WorkoutPlanExercises.RemoveRange(existing.Skip(shared));
+        }
+        for (var i = shared; i < incoming.Count; i++)
+        {
+            incoming[i].WorkoutPlanId = plan.Id;
+            plan.Exercises.Add(incoming[i]);
+        }
 
         await _db.SaveChangesAsync();
         return Ok(await GetCreatedDto(plan.Id));
@@ -125,6 +145,19 @@ public class WorkoutPlansController : ControllerBase
         var plan = await _db.WorkoutPlans.FirstOrDefaultAsync(x => x.Id == id && x.UserId == User.GetUserId());
         if (plan is null) return NotFound();
         plan.IsArchived = true;
+        plan.UpdatedAt = DateTime.UtcNow;
+        var scheduleEntries = await _db.WeeklyScheduleEntries.Where(x => x.UserId == User.GetUserId() && x.WorkoutPlanId == id).ToListAsync();
+        _db.WeeklyScheduleEntries.RemoveRange(scheduleEntries);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/unarchive")]
+    public async Task<IActionResult> Unarchive(Guid id)
+    {
+        var plan = await _db.WorkoutPlans.FirstOrDefaultAsync(x => x.Id == id && x.UserId == User.GetUserId());
+        if (plan is null) return NotFound();
+        plan.IsArchived = false;
         plan.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return NoContent();

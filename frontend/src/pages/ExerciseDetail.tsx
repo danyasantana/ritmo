@@ -64,6 +64,7 @@ export function ExerciseDetail() {
   }
 
   const maxLoad = Math.max(1, ...(history?.points.map((p) => p.bestLoad ?? 0) ?? []))
+  const maxReps = Math.max(1, ...(history?.points.map((p) => p.totalReps ?? 0) ?? []))
 
   return (
     <div className="space-y-6">
@@ -136,7 +137,7 @@ export function ExerciseDetail() {
         <Card>
           <div className="mb-4 flex items-center gap-2">
             <ChartColumnBig className="size-4 text-pulse-400" />
-            <h2 className="text-sm font-semibold text-ink-100">Últimos registros e carga</h2>
+            <h2 className="text-sm font-semibold text-ink-100">Últimos registros, carga e repetições</h2>
           </div>
           {!history || history.points.length === 0 ? (
             <EmptyState icon={<ChartColumnBig className="size-6" />} text="Ainda não há registros concluídos deste exercício." />
@@ -145,21 +146,42 @@ export function ExerciseDetail() {
               <div className="mb-4 flex flex-wrap gap-3 text-xs text-ink-400">
                 <span>{history.sessions} sessões</span>
                 <span>{history.completedSets} séries</span>
-                <span>{decimal(history.totalVolume)} {unit} volume</span>
+                <span title="Volume = soma de repetições × carga nas séries concluídas">{decimal(history.totalVolume)} {unit} volume (reps × carga)</span>
                 <span>Melhor: {history.bestLoad ? `${decimal(history.bestLoad)} ${unit}` : '—'} / {history.bestReps ?? '—'} reps</span>
               </div>
-              <div className="flex h-24 items-end gap-2">
-                {history.points.slice(-10).map((point) => (
-                  <div key={point.sessionId} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                    <span className="text-[10px] text-ink-400">{point.bestLoad ?? ''}</span>
-                    <div
-                      className="w-full rounded-t bg-pulse-400"
-                      style={{ height: `${Math.max(4, ((point.bestLoad ?? 0) / maxLoad) * 100)}%` }}
-                      title={`${dateLabel(point.startedAt)}: ${point.bestLoad ?? 0} ${unit}`}
-                    />
-                    <span className="text-[10px] text-ink-500">{dateLabel(point.startedAt)}</span>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="mb-2 text-xs font-medium text-ink-300">Melhor carga ({unit})</p>
+                  <div className="flex h-24 items-end gap-2">
+                    {history.points.slice(-10).map((point) => (
+                      <div key={point.sessionId} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                        <span className="text-[10px] text-ink-400">{point.bestLoad ?? ''}</span>
+                        <div
+                          className="w-full rounded-t bg-pulse-400"
+                          style={{ height: `${Math.max(4, ((point.bestLoad ?? 0) / maxLoad) * 100)}%` }}
+                          title={`${dateLabel(point.startedAt)}: ${point.bestLoad ?? 0} ${unit}`}
+                        />
+                        <span className="text-[10px] text-ink-500">{dateLabel(point.startedAt)}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
+                <div>
+                  <p className="mb-2 text-xs font-medium text-ink-300">Repetições totais</p>
+                  <div className="flex h-24 items-end gap-2">
+                    {history.points.slice(-10).map((point) => (
+                      <div key={point.sessionId} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                        <span className="text-[10px] text-ink-400">{point.totalReps}</span>
+                        <div
+                          className="w-full rounded-t bg-emerald-400"
+                          style={{ height: `${Math.max(4, (point.totalReps / maxReps) * 100)}%` }}
+                          title={`${dateLabel(point.startedAt)}: ${point.totalReps} repetições`}
+                        />
+                        <span className="text-[10px] text-ink-500">{dateLabel(point.startedAt)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
               <div className="mt-4 space-y-1">
                 {history.points.slice(-5).reverse().map((point) => (
