@@ -10,8 +10,23 @@ public record LastSetRecordDto(int Order, int? Reps, decimal? Load, string Statu
 public record LastExerciseRecordDto(DateTime StartedAt, string WorkoutPlanName, List<LastSetRecordDto> Sets);
 
 public record StartWorkoutSessionRequest(Guid WorkoutPlanId);
-public record UpdateWorkoutSessionRequest(string? SessionNotes);
+public record UpdateWorkoutSessionRequest(
+    [StringLength(2000, ErrorMessage = "Observação deve ter no máximo 2000 caracteres.")]
+    string? SessionNotes);
 public record UpdateWorkoutSetRequest(int? Reps, decimal? Load, string Status, string? Notes);
-public record UpdateWorkoutSessionExerciseRequest(string? Notes, [Required] List<UpdateWorkoutSetItemRequest>? Sets);
-public record UpdateWorkoutSetItemRequest(Guid Id, int? Reps, decimal? Load, string Status, string? Notes);
-public record FinishWorkoutSessionRequest(string? SessionNotes);
+public record UpdateWorkoutSessionExerciseRequest(
+    [StringLength(1000, ErrorMessage = "Observação deve ter no máximo 1000 caracteres.")]
+    string? Notes,
+    [Required(ErrorMessage = "Lista de séries é obrigatória.")]
+    List<UpdateWorkoutSetItemRequest>? Sets);
+public record UpdateWorkoutSetItemRequest(
+    Guid Id,
+    int? Reps,
+    decimal? Load,
+    [StringLength(20, ErrorMessage = "Status inválido.")]
+    string Status,
+    [StringLength(500, ErrorMessage = "Observação deve ter no máximo 500 caracteres.")]
+    string? Notes);
+public record FinishWorkoutSessionRequest(
+    [StringLength(2000, ErrorMessage = "Observação deve ter no máximo 2000 caracteres.")]
+    string? SessionNotes);

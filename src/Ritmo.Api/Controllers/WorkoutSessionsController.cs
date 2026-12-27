@@ -185,9 +185,9 @@ public class WorkoutSessionsController : ControllerBase
     public async Task<ActionResult<WorkoutSessionDetailDto>> UpdateSets(Guid id, Guid exerciseId, UpdateWorkoutSessionExerciseRequest request)
     {
         if (request.Sets is null) return BadRequest(new { message = "Lista de séries inválida." });
-        if (request.Sets.Any(s => s.Reps is < 0 || s.Load is < 0))
+        if (request.Sets.Any(s => s.Reps is < 0 or > 10000 || s.Load is < 0 or > 99999999.99m))
         {
-            return BadRequest(new { message = "Repetições e carga não podem ser negativas." });
+            return BadRequest(new { message = "Repetições ou carga fora do limite permitido." });
         }
 
         foreach (var setInput in request.Sets)

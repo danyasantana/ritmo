@@ -115,10 +115,11 @@ public class WorkoutPlansController : ControllerBase
         if (source is null) return NotFound();
 
         var now = DateTime.UtcNow;
+        var copyNameBase = source.Name.Length > 112 ? source.Name[..112] : source.Name;
         var copy = new WorkoutPlan
         {
             UserId = User.GetUserId(),
-            Name = $"{source.Name} (cópia)",
+            Name = $"{copyNameBase} (cópia)",
             Description = source.Description,
             IsArchived = false,
             CreatedAt = now,

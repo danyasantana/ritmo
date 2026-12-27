@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text.Json.Serialization;
+using Ritmo.Api.Middleware;
 using Ritmo.Api.Services;
 using Ritmo.Infrastructure.Data;
 using Ritmo.Infrastructure.Security;
@@ -83,6 +84,8 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 }));
 
 var app = builder.Build();
+
+app.UseMiddleware<DatabaseExceptionMiddleware>();
 
 if (jwtKey == "dev-only-key-ritmo-please-change-in-production-2026")
 {
