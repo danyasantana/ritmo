@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtClock, formatLastRecord, statusLabel } from './session'
+import { elapsedFromAnchor, fmtClock, formatLastRecord, restRemainingFromEndsAt, sessionTotals, statusLabel } from './session'
 
 describe('session helpers', () => {
   it('formata tempo decorrido e restante', () => {
@@ -39,5 +39,30 @@ describe('session helpers', () => {
       sets: [{ order: 0, reps: null, load: null, status: 'Planned' }],
     }, 'kg')
     expect(text).toContain('sem séries concluídas')
+  })
+
+  it('soma volume apenas das séries concluídas', () => {
+    expect(sessionTotals([
+      { status: 'Completed', reps: 10, load: 40 },
+      { status: 'Skipped', reps: 10, load: 40 },
+      { status: 'Planned', reps: 8, load: 50 },
+      { status: 'Completed', reps: 8, load: 42.5 },
+    ])).toEqual({ completedSets: 2, totalSets: 4, totalVolume: 740 })
+  })
+
+  it('calcula tempo decorrido a partir do âncora sem acumular ticks', () => {
+    const anchorAt = 1_000_000
+    expect(elapsedFromAnchor(120, anchorAt, anchorAt + 95_000, true)).toBe(215)
+    expect(elapsedFromAnchor(120, anchorAt, anchorAt + 600_000, true)).toBe(720)
+    expect(elapsedFromAnchor(120, anchorAt, anchorAt + 600_000, false)).toBe(120)
+    expect(elapsedFromAnchor(0, anchorAt, anchorAt - 5_000, true)).toBe(0)
+  })
+
+  it('calcula descanso restante a partir do instante final', () => {
+    expect(restRemainingFromEndsAt(10_000, 2_500)).toBe(8)
+    expect(restRemainingFromEndsAt(10_000, 9_999)).toBe(1)
+    expect(restRemainingFromEndsAt(10_000, 10_000)).toBe(0)
+    expect(restRemainingFromEndsAt(10_000, 25_000)).toBe(0)
+    expect(restRemainingFromEndsAt(null, 2_500)).toBe(0)
   })
 })

@@ -1,10 +1,10 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CheckCircle2, ChevronLeft, Clock3, Pause, Play, RotateCcw, Square, TimerReset, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../api/client'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Input, Label, PageHeader, Skeleton, Textarea } from '../components/ui'
-import { fmtClock, formatLastRecord, statusLabel } from '../lib/session'
+import { clockNow, elapsedFromAnchor, fmtClock, formatLastRecord, restRemainingFromEndsAt, sessionTotals, statusLabel } from '../lib/session'
 import type { LastExerciseRecordDto, UserProfileDto, WorkoutSessionDetailDto, WorkoutSessionExerciseDto, WorkoutSetDto, WorkoutSetStatus } from '../types'
 
 function playBeep(enabled: boolean) {
@@ -56,13 +56,26 @@ export function WorkoutSession() {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [sessionNotes, setSessionNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
-  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [elapsedAnchor, setElapsedAnchor] = useState({ seconds: 0, atMs: 0 })
+  const [nowMs, setNowMs] = useState(0)
 
   const [restSecondsDefault, setRestSecondsDefault] = useState(60)
-  const [restRemaining, setRestRemaining] = useState(0)
-  const [restRunning, setRestRunning] = useState(false)
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(null)
+  const [restPausedRemaining, setRestPausedRemaining] = useState(0)
   const [restLabel, setRestLabel] = useState<string | null>(null)
-  const restEndedRef = useRef(false)
+
+  function applySession(updated: WorkoutSessionDetailDto) {
+    const receivedAt = clockNow()
+    setSession(updated)
+    setElapsedAnchor({ seconds: updated.elapsedSeconds, atMs: receivedAt })
+    setNowMs(receivedAt)
+  }
+
+  function pauseRest() {
+    if (restEndsAt === null) return
+    setRestPausedRemaining(restRemainingFromEndsAt(restEndsAt, clockNow()))
+    setRestEndsAt(null)
+  }
 
   useEffect(() => {
     void (async () => {
@@ -70,10 +83,9 @@ export function WorkoutSession() {
       setLoading(true)
       try {
         const [s, p] = await Promise.all([api.getWorkoutSession(sessionId), api.getProfile().catch(() => null)])
-        setSession(s)
+        applySession(s)
         setExercises(s.exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x })) })))
         setSessionNotes(s.sessionNotes ?? '')
-        setElapsedSeconds(s.elapsedSeconds)
         setProfile(p)
 
         const records = await Promise.all(
@@ -89,39 +101,39 @@ export function WorkoutSession() {
   }, [sessionId])
 
   useEffect(() => {
-    if (session?.status !== 'InProgress') return
-    const id = window.setInterval(() => setElapsedSeconds((prev) => prev + 1), 1000)
-    return () => window.clearInterval(id)
-  }, [session?.status])
-
-  useEffect(() => {
-    if (!restRunning) return
-    if (restRemaining <= 0) return
-    const id = window.setInterval(() => {
-      setRestRemaining((prev) => (prev <= 1 ? 0 : prev - 1))
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [restRunning, restRemaining])
-
-  useEffect(() => {
-    if (!restRunning) {
-      restEndedRef.current = false
-      return
+    if (session?.status !== 'InProgress' && restEndsAt === null) return
+    const tick = () => setNowMs(clockNow())
+    const id = window.setInterval(tick, 250)
+    window.addEventListener('visibilitychange', tick)
+    window.addEventListener('focus', tick)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('visibilitychange', tick)
+      window.removeEventListener('focus', tick)
     }
-    if (restRemaining === 0 && !restEndedRef.current) {
-      restEndedRef.current = true
-      setRestRunning(false)
+  }, [session?.status, restEndsAt])
+
+  const restRemaining = restEndsAt !== null
+    ? restRemainingFromEndsAt(restEndsAt, nowMs)
+    : restPausedRemaining
+
+  useEffect(() => {
+    if (restEndsAt === null) return
+    const id = window.setTimeout(() => {
+      setRestEndsAt(null)
+      setRestPausedRemaining(0)
       playBeep(profile?.restTimerSoundEnabled ?? true)
       vibrate(profile?.restTimerVibrationEnabled ?? true)
       toast.success('Descanso concluído.')
-    }
-  }, [restRemaining, restRunning, profile])
+    }, Math.max(0, restEndsAt - clockNow()))
+    return () => window.clearTimeout(id)
+  }, [restEndsAt, profile])
 
   const canEdit = session?.status === 'InProgress'
   const isPaused = session?.status === 'Paused'
-  const completedSets = useMemo(() => exercises.flatMap((e) => e.sets).filter((s) => s.status === 'Completed').length, [exercises])
-  const totalSets = useMemo(() => exercises.flatMap((e) => e.sets).length, [exercises])
-  const totalVolume = useMemo(() => exercises.flatMap((e) => e.sets).reduce((sum, s) => sum + ((s.reps ?? 0) * (s.load ?? 0)), 0), [exercises])
+  const allSets = useMemo(() => exercises.flatMap((e) => e.sets), [exercises])
+  const totals = useMemo(() => sessionTotals(allSets), [allSets])
+  const elapsedSeconds = elapsedFromAnchor(elapsedAnchor.seconds, elapsedAnchor.atMs, nowMs, session?.status === 'InProgress')
   const weightUnit = profile?.weightUnit ?? 'kg'
 
   function updateSet(exerciseId: string, setId: string, patch: Partial<LocalSet>) {
@@ -133,11 +145,25 @@ export function WorkoutSession() {
 
   function startRest(seconds: number, label: string) {
     const value = Math.max(5, Math.min(3600, Math.floor(seconds || 60)))
-    restEndedRef.current = false
+    const startedAt = clockNow()
     setRestSecondsDefault(value)
-    setRestRemaining(value)
+    setRestPausedRemaining(0)
     setRestLabel(label)
-    setRestRunning(true)
+    setRestEndsAt(startedAt + value * 1000)
+    setNowMs(startedAt)
+  }
+
+  function toggleRest() {
+    if (restEndsAt !== null) {
+      pauseRest()
+      return
+    }
+    const remaining = Math.max(5, restPausedRemaining > 0 ? restPausedRemaining : restSecondsDefault)
+    const startedAt = clockNow()
+    setRestLabel((prev) => prev ?? 'Descanso manual')
+    setRestPausedRemaining(0)
+    setRestEndsAt(startedAt + remaining * 1000)
+    setNowMs(startedAt)
   }
 
   async function saveExercise(exercise: LocalExercise, silent = false) {
@@ -154,7 +180,7 @@ export function WorkoutSession() {
           notes: s.notes ?? null,
         })),
       })
-      setSession(updated)
+      applySession(updated)
       if (!silent) toast.success('Séries salvas.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao salvar séries.')
@@ -168,7 +194,7 @@ export function WorkoutSession() {
     setSavingNotes(true)
     try {
       const updated = await api.updateWorkoutSession(sessionId, sessionNotes.trim() || null)
-      setSession(updated)
+      applySession(updated)
       toast.success('Observação da sessão salva.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao salvar observação.')
@@ -184,9 +210,8 @@ export function WorkoutSession() {
       const updated = isPaused
         ? await api.resumeWorkoutSession(sessionId)
         : await api.pauseWorkoutSession(sessionId)
-      setSession(updated)
-      setElapsedSeconds(updated.elapsedSeconds)
-      if (isPaused) setRestRunning(false)
+      applySession(updated)
+      if (!isPaused) pauseRest()
       toast.success(isPaused ? 'Sessão retomada.' : 'Sessão pausada.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao atualizar sessão.')
@@ -257,8 +282,8 @@ export function WorkoutSession() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
           <Card className="flex flex-wrap items-center gap-4">
-            <div><p className="text-xs text-ink-500">Progresso</p><p className="font-display text-xl font-semibold text-ink-50">{completedSets}/{totalSets} séries</p></div>
-            <div><p className="text-xs text-ink-500">Volume</p><p className="font-display text-xl font-semibold text-ink-50">{totalVolume > 0 ? `${totalVolume.toLocaleString('pt-BR')} ${weightUnit}` : '—'}</p></div>
+            <div><p className="text-xs text-ink-500">Progresso</p><p className="font-display text-xl font-semibold text-ink-50">{totals.completedSets}/{totals.totalSets} séries</p></div>
+            <div><p className="text-xs text-ink-500">Volume</p><p className="font-display text-xl font-semibold text-ink-50">{totals.totalVolume > 0 ? `${totals.totalVolume.toLocaleString('pt-BR')} ${weightUnit}` : '—'}</p></div>
             <div><p className="text-xs text-ink-500">Tempo decorrido</p><p className="font-display text-xl font-semibold text-ink-50">{fmtClock(elapsedSeconds)}</p></div>
             <div><p className="text-xs text-ink-500">Status</p><p className="text-sm text-ink-200">{statusLabel(session.status)}</p></div>
           </Card>
@@ -376,16 +401,14 @@ export function WorkoutSession() {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" onClick={() => { restEndedRef.current = false; setRestLabel((prev) => prev ?? 'Descanso manual'); if (restRemaining <= 0) setRestRemaining(restSecondsDefault); setRestRunning(true) }}>
-                <Play className="size-4" /> Iniciar
+              <Button type="button" onClick={toggleRest}>
+                {restEndsAt !== null ? <Pause className="size-4" /> : <Play className="size-4" />}
+                {restEndsAt !== null ? 'Pausar' : 'Iniciar'}
               </Button>
-              <Button type="button" variant="secondary" onClick={() => setRestRunning(false)}>
-                <Pause className="size-4" /> Pausar
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => { setRestRunning(false); restEndedRef.current = false; setRestRemaining(restSecondsDefault) }}>
+              <Button type="button" variant="ghost" onClick={() => { setRestEndsAt(null); setRestPausedRemaining(restSecondsDefault) }}>
                 <RotateCcw className="size-4" /> Reiniciar
               </Button>
-              <Button type="button" variant="ghost" onClick={() => { setRestRunning(false); restEndedRef.current = false; setRestRemaining(0); setRestLabel(null) }}>
+              <Button type="button" variant="ghost" onClick={() => { setRestEndsAt(null); setRestPausedRemaining(0); setRestLabel(null) }}>
                 <Square className="size-4" /> Zerar
               </Button>
             </div>
