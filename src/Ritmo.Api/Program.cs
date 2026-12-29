@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Ritmo.Api.Middleware;
 using Ritmo.Api.Services;
 using Ritmo.Infrastructure.Data;
@@ -70,6 +72,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "Muitas tentativas de login. Aguarde um minuto e tente novamente." },
+            cancellationToken);
+    };
+    options.AddPolicy("login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
@@ -87,19 +109,36 @@ var app = builder.Build();
 
 app.UseMiddleware<DatabaseExceptionMiddleware>();
 
-if (jwtKey == "dev-only-key-ritmo-please-change-in-production-2026")
+var isLocalEnvironment = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing");
+var seedDemoUsers = builder.Configuration.GetValue("Seed:DemoUsers", true);
+
+if (!isLocalEnvironment)
+{
+    if (jwtKey == "dev-only-key-ritmo-please-change-in-production-2026")
+    {
+        throw new InvalidOperationException("Jwt:Key padrão não é permitido fora de Development/Testing. Defina Jwt__Key no ambiente.");
+    }
+
+    if (seedDemoUsers)
+    {
+        throw new InvalidOperationException("Seed:DemoUsers deve ser false fora de Development/Testing.");
+    }
+
+    if (allowedOrigins.Length == 0)
+    {
+        throw new InvalidOperationException("Cors:AllowedOrigins deve ser configurado fora de Development/Testing.");
+    }
+}
+else if (jwtKey == "dev-only-key-ritmo-please-change-in-production-2026")
 {
     app.Logger.LogWarning("Jwt:Key está usando o valor padrão de desenvolvimento. Defina Jwt__Key no ambiente.");
 }
 
-if (!app.Environment.IsEnvironment("Testing") && builder.Configuration.GetValue("Seed:DemoUsers", true))
+using (var scope = app.Services.CreateScope())
 {
-    using (var scope = app.Services.CreateScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<RitmoDbContext>();
-        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
-        await DbSeeder.SeedAsync(db, hasher);
-    }
+    var db = scope.ServiceProvider.GetRequiredService<RitmoDbContext>();
+    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+    await DbSeeder.InitializeAsync(db, hasher, isLocalEnvironment && seedDemoUsers);
 }
 
 if (app.Environment.IsDevelopment())
@@ -109,6 +148,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
