@@ -68,12 +68,22 @@ public class HistoryController : ControllerBase
             .Take(pageSize)
             .ToListAsync();
 
-        var items = sessions.Select(ToDto).ToList();
+        var unit = await GetUserUnit();
+        var items = sessions.Select(x => ToDto(x, unit)).ToList();
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
         return Ok(new PagedResult<HistorySessionDto>(items, page, pageSize, totalCount, totalPages));
     }
 
-    private static HistorySessionDto ToDto(WorkoutSession session)
+    private async Task<WeightUnit> GetUserUnit()
+    {
+        var unit = await _db.UserProfiles.AsNoTracking()
+            .Where(x => x.UserId == User.GetUserId())
+            .Select(x => x.WeightUnit)
+            .FirstOrDefaultAsync();
+        return unit;
+    }
+
+    private static HistorySessionDto ToDto(WorkoutSession session, WeightUnit unit)
     {
         var sets = session.Exercises.SelectMany(x => x.Sets).ToList();
         return new HistorySessionDto(
@@ -87,7 +97,7 @@ public class HistoryController : ControllerBase
             session.Exercises.Count,
             WorkoutMetrics.CompletedSets(sets),
             WorkoutMetrics.TotalSets(sets),
-            WorkoutMetrics.TotalVolume(sets),
+            WorkoutMetrics.TotalVolume(sets, unit),
             session.SessionNotes);
     }
 }

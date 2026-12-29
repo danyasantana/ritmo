@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Ritmo.Api.Contracts;
 using Ritmo.Api.Extensions;
+using Ritmo.Api.Services;
 using Ritmo.Domain.Models;
 using Ritmo.Infrastructure.Data;
 
@@ -58,7 +59,7 @@ public class WorkoutSessionsController : ControllerBase
             .OrderByDescending(x => x.StartedAt)
             .FirstOrDefaultAsync();
 
-        return Ok(session is null ? null : ToDetailDto(session));
+        return Ok(session is null ? null : ToDetailDto(session, await GetUserUnit()));
     }
 
     [HttpGet("{id:guid}")]
@@ -66,7 +67,7 @@ public class WorkoutSessionsController : ControllerBase
     {
         var session = await LoadOwnedSession(id);
         if (session is null) return NotFound();
-        return Ok(ToDetailDto(session));
+        return Ok(ToDetailDto(session, await GetUserUnit()));
     }
 
     [HttpGet("{id:guid}/exercises/{exerciseId:guid}/last-record")]
@@ -95,10 +96,11 @@ public class WorkoutSessionsController : ControllerBase
 
         if (previous is null) return Ok(null);
 
+        var unit = await GetUserUnit();
         return Ok(new LastExerciseRecordDto(
             previous.WorkoutSession.StartedAt,
             previous.WorkoutSession.WorkoutPlanNameSnapshot,
-            previous.Sets.Select(s => new LastSetRecordDto(s.Order, s.Reps, s.Load, s.Status.ToString())).ToList()));
+            previous.Sets.Select(s => new LastSetRecordDto(s.Order, s.Reps, UnitConverter.FromCanonicalKg(s.Load, unit), s.Status.ToString())).ToList()));
     }
 
     [HttpPost]
@@ -167,7 +169,7 @@ public class WorkoutSessionsController : ControllerBase
         }
 
         var created = await LoadOwnedSession(session.Id);
-        return CreatedAtAction(nameof(Get), new { id = session.Id }, ToDetailDto(created!));
+        return CreatedAtAction(nameof(Get), new { id = session.Id }, ToDetailDto(created!, await GetUserUnit()));
     }
 
     [HttpPut("{id:guid}")]
@@ -178,7 +180,7 @@ public class WorkoutSessionsController : ControllerBase
 
         session.SessionNotes = Normalize(request.SessionNotes);
         await _db.SaveChangesAsync();
-        return Ok(ToDetailDto((await LoadOwnedSession(id))!));
+        return Ok(ToDetailDto((await LoadOwnedSession(id))!, await GetUserUnit()));
     }
 
     [HttpPut("{id:guid}/exercises/{exerciseId:guid}/sets")]
@@ -219,13 +221,13 @@ public class WorkoutSessionsController : ControllerBase
             if (set is null) continue;
 
             set.Reps = setInput.Reps;
-            set.Load = setInput.Load;
+            set.Load = UnitConverter.ToCanonicalKg(setInput.Load, await GetUserUnit());
             set.Status = Enum.Parse<WorkoutSetStatus>(setInput.Status, true);
             set.Notes = Normalize(setInput.Notes);
         }
 
         await _db.SaveChangesAsync();
-        return Ok(ToDetailDto((await LoadOwnedSession(id))!));
+        return Ok(ToDetailDto((await LoadOwnedSession(id))!, await GetUserUnit()));
     }
 
     [HttpPost("{id:guid}/pause")]
@@ -241,7 +243,7 @@ public class WorkoutSessionsController : ControllerBase
         session.Status = WorkoutSessionStatus.Paused;
         session.PausedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
-        return Ok(ToDetailDto((await LoadOwnedSession(id))!));
+        return Ok(ToDetailDto((await LoadOwnedSession(id))!, await GetUserUnit()));
     }
 
     [HttpPost("{id:guid}/resume")]
@@ -262,7 +264,7 @@ public class WorkoutSessionsController : ControllerBase
         session.PausedAt = null;
         session.Status = WorkoutSessionStatus.InProgress;
         await _db.SaveChangesAsync();
-        return Ok(ToDetailDto((await LoadOwnedSession(id))!));
+        return Ok(ToDetailDto((await LoadOwnedSession(id))!, await GetUserUnit()));
     }
 
     [HttpPost("{id:guid}/finish")]
@@ -282,7 +284,7 @@ public class WorkoutSessionsController : ControllerBase
         session.SessionNotes = Normalize(request.SessionNotes) ?? session.SessionNotes;
         await _db.SaveChangesAsync();
 
-        return Ok(ToDetailDto((await LoadOwnedSession(id))!));
+        return Ok(ToDetailDto((await LoadOwnedSession(id))!, await GetUserUnit()));
     }
 
     [HttpPost("{id:guid}/cancel")]
@@ -300,7 +302,7 @@ public class WorkoutSessionsController : ControllerBase
         session.Status = WorkoutSessionStatus.Canceled;
         session.PausedAt = null;
         await _db.SaveChangesAsync();
-        return Ok(ToDetailDto((await LoadOwnedSession(id))!));
+        return Ok(ToDetailDto((await LoadOwnedSession(id))!, await GetUserUnit()));
     }
 
     private async Task<WorkoutSession?> LoadOwnedSession(Guid id)
@@ -323,7 +325,16 @@ public class WorkoutSessionsController : ControllerBase
         return Math.Max(0, (int)(end - session.StartedAt).TotalSeconds - paused);
     }
 
-    private static WorkoutSessionDetailDto ToDetailDto(WorkoutSession session)
+    private async Task<WeightUnit> GetUserUnit()
+    {
+        var unit = await _db.UserProfiles.AsNoTracking()
+            .Where(x => x.UserId == User.GetUserId())
+            .Select(x => x.WeightUnit)
+            .FirstOrDefaultAsync();
+        return unit;
+    }
+
+    private static WorkoutSessionDetailDto ToDetailDto(WorkoutSession session, WeightUnit unit)
     {
         return new WorkoutSessionDetailDto(
             session.Id,
@@ -349,9 +360,9 @@ public class WorkoutSessionsController : ControllerBase
                     s.Id,
                     s.Order,
                     s.PlannedReps,
-                    s.PlannedLoad,
+                    UnitConverter.FromCanonicalKg(s.PlannedLoad, unit),
                     s.Reps,
-                    s.Load,
+                    UnitConverter.FromCanonicalKg(s.Load, unit),
                     s.Status.ToString(),
                     s.Notes)).ToList())).ToList());
     }

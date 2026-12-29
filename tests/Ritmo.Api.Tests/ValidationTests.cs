@@ -141,6 +141,61 @@ public class ValidationTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, longNotes);
     }
 
+    [Fact]
+    public async Task LoadIsStoredCanonicalInKg_AndDisplayedInProfileUnit()
+    {
+        using var client = await CreateAuthenticatedClient();
+
+        var (_, exercise) = await ApiTestHelpers.PostJson(client, "/api/exercises", new
+        {
+            name = "Supino unidade",
+            primaryMuscleGroup = "Peito"
+        });
+        var exerciseId = exercise.GetProperty("id").GetGuid();
+        var (_, plan) = await ApiTestHelpers.PostJson(client, "/api/workout-plans", new
+        {
+            name = "Ficha unidade",
+            description = "",
+            exercises = new[] { new { exerciseId, plannedSets = 1, plannedReps = "10", restSeconds = 60, notes = "" } }
+        });
+        var planId = plan.GetProperty("id").GetGuid();
+        var (_, start) = await ApiTestHelpers.PostJson(client, "/api/workout-sessions", new { workoutPlanId = planId });
+        var sessionId = start.GetProperty("id").GetGuid();
+        var sessionExerciseId = start.GetProperty("exercises")[0].GetProperty("id").GetGuid();
+        var setId = start.GetProperty("exercises")[0].GetProperty("sets")[0].GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.OK, (await ApiTestHelpers.PutJson(client, "/api/profile", new
+        {
+            fullName = "Validação",
+            weightUnit = "lb",
+            restTimerSoundEnabled = true,
+            restTimerVibrationEnabled = true
+        })).Status);
+
+        await ApiTestHelpers.PutJson(client, $"/api/workout-sessions/{sessionId}/exercises/{sessionExerciseId}/sets", new
+        {
+            notes = "",
+            sets = new[] { new { id = setId, reps = 10, load = 100.0, status = "Completed", notes = "" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, (await ApiTestHelpers.PostJson(client, $"/api/workout-sessions/{sessionId}/finish", new { sessionNotes = "" })).Status);
+
+        var (_, history) = await ApiTestHelpers.GetJson(client, "/api/history");
+        var volumeLb = history.GetProperty("items")[0].GetProperty("totalVolume").GetDecimal();
+        Assert.Equal(1000m, volumeLb);
+
+        Assert.Equal(HttpStatusCode.OK, (await ApiTestHelpers.PutJson(client, "/api/profile", new
+        {
+            fullName = "Validação",
+            weightUnit = "kg",
+            restTimerSoundEnabled = true,
+            restTimerVibrationEnabled = true
+        })).Status);
+
+        var (_, historyKg) = await ApiTestHelpers.GetJson(client, "/api/history");
+        var volumeKg = historyKg.GetProperty("items")[0].GetProperty("totalVolume").GetDecimal();
+        Assert.Equal(453.60m, volumeKg);
+    }
+
     private async Task<HttpClient> CreateAuthenticatedClient()
     {
         var client = _factory.CreateClient();

@@ -26,6 +26,7 @@ public class ProgressController : ControllerBase
     public async Task<ActionResult<ProgressSummaryDto>> Summary()
     {
         var sessions = await LoadCompletedSessions();
+        var unit = await GetUserUnit();
         var today = AppTime.LocalToday();
         var currentMonday = WorkoutMetrics.WeekStart(today);
 
@@ -74,8 +75,8 @@ public class ProgressController : ControllerBase
                     WorkoutMetrics.TotalSets(sets),
                     WorkoutMetrics.CompletedSets(sets),
                     WorkoutMetrics.TotalReps(sets),
-                    WorkoutMetrics.TotalVolume(sets),
-                    WorkoutMetrics.BestLoad(sets),
+                    WorkoutMetrics.TotalVolume(sets, unit),
+                    UnitConverter.FromCanonicalKg(WorkoutMetrics.BestLoad(sets), unit),
                     WorkoutMetrics.BestReps(sets),
                     group.Max(x => x.Session.StartedAt));
             })
@@ -88,7 +89,7 @@ public class ProgressController : ControllerBase
             WorkoutMetrics.TotalSets(allSets),
             WorkoutMetrics.CompletedSets(allSets),
             WorkoutMetrics.TotalReps(allSets),
-            WorkoutMetrics.TotalVolume(allSets),
+            WorkoutMetrics.TotalVolume(allSets, unit),
             sessions.Count(x => WorkoutMetrics.WeekStartLocal(x.StartedAt) == currentMonday),
             sessions.Count(x => { var local = AppTime.ToLocal(x.StartedAt); return local.Year == today.Year && local.Month == today.Month; }),
             durations.Count == 0 ? null : (int)Math.Round(durations.Average()),
@@ -98,8 +99,8 @@ public class ProgressController : ControllerBase
             new ProgressComparisonDto(
                 current.Count,
                 previous.Count,
-                Volume(current),
-                Volume(previous),
+                Volume(current, unit),
+                Volume(previous, unit),
                 Sets(current),
                 Sets(previous))));
     }
@@ -114,6 +115,7 @@ public class ProgressController : ControllerBase
         if (exercise is null) return NotFound();
 
         var sessions = await LoadCompletedSessions();
+        var unit = await GetUserUnit();
         var entries = sessions
             .SelectMany(x => x.Exercises
                 .Where(e => e.ExerciseId == exerciseId)
@@ -134,8 +136,8 @@ public class ProgressController : ControllerBase
                 x.Session.WorkoutPlanNameSnapshot,
                 WorkoutMetrics.CompletedSets(itemSets),
                 WorkoutMetrics.TotalReps(itemSets),
-                WorkoutMetrics.TotalVolume(itemSets),
-                WorkoutMetrics.BestLoad(itemSets),
+                WorkoutMetrics.TotalVolume(itemSets, unit),
+                UnitConverter.FromCanonicalKg(WorkoutMetrics.BestLoad(itemSets), unit),
                 WorkoutMetrics.BestReps(itemSets));
         }).ToList();
 
@@ -152,6 +154,15 @@ public class ProgressController : ControllerBase
             points));
     }
 
+    private async Task<WeightUnit> GetUserUnit()
+    {
+        var unit = await _db.UserProfiles.AsNoTracking()
+            .Where(x => x.UserId == User.GetUserId())
+            .Select(x => x.WeightUnit)
+            .FirstOrDefaultAsync();
+        return unit;
+    }
+
     private async Task<List<WorkoutSession>> LoadCompletedSessions()
     {
         var userId = User.GetUserId();
@@ -163,8 +174,8 @@ public class ProgressController : ControllerBase
             .ToListAsync();
     }
 
-    private static decimal Volume(IEnumerable<WorkoutSession> sessions) =>
-        sessions.Sum(x => WorkoutMetrics.TotalVolume(x.Exercises.SelectMany(e => e.Sets)));
+    private static decimal Volume(IEnumerable<WorkoutSession> sessions, WeightUnit unit) =>
+        sessions.Sum(x => WorkoutMetrics.TotalVolume(x.Exercises.SelectMany(e => e.Sets), unit));
 
     private static int Sets(IEnumerable<WorkoutSession> sessions) =>
         sessions.Sum(x => WorkoutMetrics.TotalSets(x.Exercises.SelectMany(e => e.Sets)));
