@@ -273,6 +273,11 @@ namespace Ritmo.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_workout_sessions_active_per_user")
+                        .HasFilter("\"Status\" IN ('InProgress','Paused')");
+
                     b.HasIndex("WorkoutPlanId");
 
                     b.HasIndex("UserId", "StartedAt");

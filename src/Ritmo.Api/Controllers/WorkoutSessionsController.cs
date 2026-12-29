@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Ritmo.Api.Contracts;
 using Ritmo.Api.Extensions;
 using Ritmo.Api.Services;
@@ -163,7 +164,7 @@ public class WorkoutSessionsController : ControllerBase
             _db.WorkoutSessions.Add(session);
             await _db.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
         {
             return Conflict(new { message = "Você já tem uma sessão em andamento." });
         }

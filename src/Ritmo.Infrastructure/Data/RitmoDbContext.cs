@@ -120,6 +120,10 @@ public class RitmoDbContext : DbContext
             e.Property(x => x.SessionNotes).HasMaxLength(2000);
             e.HasIndex(x => new { x.UserId, x.StartedAt });
             e.HasIndex(x => new { x.UserId, x.Status });
+            e.HasIndex(x => x.UserId)
+                .IsUnique()
+                .HasFilter("\"Status\" IN ('InProgress','Paused')")
+                .HasDatabaseName("IX_workout_sessions_active_per_user");
             e.HasOne(x => x.User)
                 .WithMany(x => x.WorkoutSessions)
                 .HasForeignKey(x => x.UserId)
