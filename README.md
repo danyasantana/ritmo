@@ -96,7 +96,7 @@ O login é limitado a 15 tentativas por minuto por IP (`429` com mensagem em PT-
 
 ## Decisões de consistência
 
-- **Carga:** o banco armazena sempre em **kg** (canônico). Quando o perfil está em `lb`, a API converte entrada e saída (inclusive volume e melhor carga), sem alterar registros antigos.
+- **Carga:** o banco armazena sempre em **kg** (canônico, `numeric(10,4)`). A conversão de/para `lb` arredonda a 4 casas na ida e a 2 casas só na saída, preservando o valor digitado no ida-e-volta (inclusive volume e melhor carga).
 - **Fuso:** agregações semanais/mensais, filtros de histórico e datas usam `America/Sao_Paulo`; os instants continuam salvos em UTC.
 - **Cronômetros:** tempo decorrido e descanso são calculados por timestamp (âncora/instante final), sem acumular atraso quando a aba fica inativa.
 - **Volume:** soma apenas séries com status `Concluída`, tanto na API quanto no frontend.
@@ -113,7 +113,7 @@ npm run test:run
 npm run build
 ```
 
-- API: **25 testes** (fluxo principal, isolamento entre usuários, snapshot da ficha, duplicação/arquivamento, filtros, pausa/retomada, último registro, paginação, validações, senha e exclusão de conta, fuso, conversão de carga, seed e guardas de ambiente, rate limit).
+- API: **30 testes** (fluxo principal, isolamento entre usuários, snapshot da ficha, duplicação/arquivamento, filtros, pausa/retomada, último registro, paginação, validações, senha e exclusão de conta, fuso, conversão de carga, seed e guardas de ambiente, rate limit, precisão de carga e índice de sessão ativa).
 - Frontend: **11 testes** (helpers de sessão, cronômetros, perfil e filtros de exercícios).
 - CI: `.github/workflows/ci.yml` executa build/testes do backend e lint/testes/build/audit do frontend em cada push/PR para `main`.
 
