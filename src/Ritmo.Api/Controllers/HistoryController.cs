@@ -42,8 +42,21 @@ public class HistoryController : ControllerBase
             .AsNoTracking()
             .Where(x => x.UserId == userId && x.Status != WorkoutSessionStatus.InProgress && x.Status != WorkoutSessionStatus.Paused);
 
-        if (from.HasValue) query = query.Where(x => x.StartedAt >= from.Value);
-        if (to.HasValue) query = query.Where(x => x.StartedAt <= to.Value);
+        if (from.HasValue)
+        {
+            var fromUtc = from.Value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(from.Value, DateTimeKind.Utc)
+                : from.Value.ToUniversalTime();
+            query = query.Where(x => x.StartedAt >= fromUtc);
+        }
+
+        if (to.HasValue)
+        {
+            var toUtc = to.Value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(to.Value, DateTimeKind.Utc)
+                : to.Value.ToUniversalTime();
+            query = query.Where(x => x.StartedAt <= toUtc);
+        }
         if (workoutPlanId.HasValue) query = query.Where(x => x.WorkoutPlanId == workoutPlanId.Value);
 
         var totalCount = await query.CountAsync();

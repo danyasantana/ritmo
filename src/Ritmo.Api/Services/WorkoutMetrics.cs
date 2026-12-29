@@ -40,4 +40,6 @@ public static class WorkoutMetrics
         var offset = ((int)date.DayOfWeek + 6) % 7;
         return date.AddDays(-offset);
     }
+
+    public static DateTime WeekStartLocal(DateTime utcStartedAt) => WeekStart(AppTime.LocalDate(utcStartedAt));
 }

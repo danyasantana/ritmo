@@ -26,7 +26,7 @@ public class ProgressController : ControllerBase
     public async Task<ActionResult<ProgressSummaryDto>> Summary()
     {
         var sessions = await LoadCompletedSessions();
-        var today = DateTime.UtcNow.Date;
+        var today = AppTime.LocalToday();
         var currentMonday = WorkoutMetrics.WeekStart(today);
 
         var weeklyKeys = Enumerable.Range(0, 8)
@@ -35,20 +35,24 @@ public class ProgressController : ControllerBase
         var weekly = weeklyKeys.Select(key => new FrequencyPeriodDto(
             key.ToString("yyyy-MM-dd"),
             key.ToString("dd/MM"),
-            sessions.Count(x => WorkoutMetrics.WeekStart(x.StartedAt) == key))).ToList();
+            sessions.Count(x => WorkoutMetrics.WeekStartLocal(x.StartedAt) == key))).ToList();
 
         var monthlyKeys = Enumerable.Range(0, 6)
-            .Select(i => today.AddMonths(i - 5))
+            .Select(i => new DateTime(today.Year, today.Month, 1).AddMonths(i - 5))
             .ToList();
         var monthly = monthlyKeys.Select(key => new FrequencyPeriodDto(
             key.ToString("yyyy-MM"),
             key.ToString("MMM/yy", new CultureInfo("pt-BR")),
-            sessions.Count(x => x.StartedAt.Year == key.Year && x.StartedAt.Month == key.Month))).ToList();
+            sessions.Count(x =>
+            {
+                var local = AppTime.ToLocal(x.StartedAt);
+                return local.Year == key.Year && local.Month == key.Month;
+            }))).ToList();
 
         var currentSince = today.AddDays(-28);
         var previousSince = today.AddDays(-56);
-        var current = sessions.Where(x => x.StartedAt >= currentSince).ToList();
-        var previous = sessions.Where(x => x.StartedAt >= previousSince && x.StartedAt < currentSince).ToList();
+        var current = sessions.Where(x => AppTime.LocalDate(x.StartedAt) >= currentSince).ToList();
+        var previous = sessions.Where(x => AppTime.LocalDate(x.StartedAt) >= previousSince && AppTime.LocalDate(x.StartedAt) < currentSince).ToList();
 
         var allSets = sessions.SelectMany(x => x.Exercises.SelectMany(e => e.Sets)).ToList();
         var durations = sessions.Where(x => x.DurationSeconds.HasValue).Select(x => x.DurationSeconds!.Value).ToList();
@@ -85,8 +89,8 @@ public class ProgressController : ControllerBase
             WorkoutMetrics.CompletedSets(allSets),
             WorkoutMetrics.TotalReps(allSets),
             WorkoutMetrics.TotalVolume(allSets),
-            sessions.Count(x => WorkoutMetrics.WeekStart(x.StartedAt) == currentMonday),
-            sessions.Count(x => x.StartedAt.Year == today.Year && x.StartedAt.Month == today.Month),
+            sessions.Count(x => WorkoutMetrics.WeekStartLocal(x.StartedAt) == currentMonday),
+            sessions.Count(x => { var local = AppTime.ToLocal(x.StartedAt); return local.Year == today.Year && local.Month == today.Month; }),
             durations.Count == 0 ? null : (int)Math.Round(durations.Average()),
             weekly,
             monthly,
