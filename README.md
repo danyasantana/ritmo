@@ -43,7 +43,7 @@ dotnet ef database update --project src/Ritmo.Infrastructure --startup-project s
 
 > `src/Ritmo.Api/appsettings.Development.json` é ignorado pelo Git (`.gitignore`). Você também pode criá-lo localmente com a connection string do seu ambiente; `RitmoDbContextFactory` e a API leem `appsettings.json`, `appsettings.Development.json` e variáveis de ambiente.
 
-A API aplica as migrações e cria o seed local (16 exercícios do catálogo + usuários demo) no startup, desde que `Seed:DemoUsers` não seja `false`.
+No startup, a API aplica as migrações e semeia o catálogo base (16 exercícios globais). Os usuários demo são criados apenas em `Development`/`Testing` com `Seed:DemoUsers=true` (padrão local).
 
 **Credenciais de demo (uso local):**
 
@@ -86,11 +86,20 @@ Todas as configurações podem ser sobrescritas por variáveis de ambiente:
 | Chave | Padrão local | Finalidade |
 |---|---|---|
 | `ConnectionStrings__DefaultConnection` | `localhost:5433`, DB `ritmo` | Conexão com PostgreSQL |
-| `Jwt__Key` | chave `dev-only-key-...` em `appsettings.json` | Assinatura do JWT (troque via ambiente fora do dev) |
+| `Jwt__Key` | chave `dev-only-key-...` em `appsettings.json` | Assinatura do JWT |
 | `Cors__AllowedOrigins__0`, … | vazio (`AllowAnyOrigin`) | Origens permitidas no CORS |
 | `Seed__DemoUsers` | `true` | Cria usuários demo quando não há usuários no banco |
 
-O startup registra um aviso quando `Jwt:Key` ainda usa o valor padrão de desenvolvimento.
+Fora de `Development`/`Testing`, o startup falha imediatamente se `Jwt:Key` ainda usar o valor padrão, se `Seed:DemoUsers` for `true` ou se `Cors:AllowedOrigins` estiver vazio. Em `Development`/`Testing`, o padrão local permanece intacto e apenas registra um aviso sobre a chave de desenvolvimento.
+
+O login é limitado a 15 tentativas por minuto por IP (`429` com mensagem em PT-BR).
+
+## Decisões de consistência
+
+- **Carga:** o banco armazena sempre em **kg** (canônico). Quando o perfil está em `lb`, a API converte entrada e saída (inclusive volume e melhor carga), sem alterar registros antigos.
+- **Fuso:** agregações semanais/mensais, filtros de histórico e datas usam `America/Sao_Paulo`; os instants continuam salvos em UTC.
+- **Cronômetros:** tempo decorrido e descanso são calculados por timestamp (âncora/instante final), sem acumular atraso quando a aba fica inativa.
+- **Volume:** soma apenas séries com status `Concluída`, tanto na API quanto no frontend.
 
 ## Testes e validação
 
@@ -104,8 +113,9 @@ npm run test:run
 npm run build
 ```
 
-- API: **12 testes** (fluxo principal, isolamento entre usuários, snapshot da ficha, duplicação/arquivamento, filtros, pausa/retomada, último registro, paginação, validações, senha e exclusão de conta).
-- Frontend: **8 testes** (helpers de sessão, perfil e filtros de exercícios).
+- API: **25 testes** (fluxo principal, isolamento entre usuários, snapshot da ficha, duplicação/arquivamento, filtros, pausa/retomada, último registro, paginação, validações, senha e exclusão de conta, fuso, conversão de carga, seed e guardas de ambiente, rate limit).
+- Frontend: **11 testes** (helpers de sessão, cronômetros, perfil e filtros de exercícios).
+- CI: `.github/workflows/ci.yml` executa build/testes do backend e lint/testes/build/audit do frontend em cada push/PR para `main`.
 
 ## Documentação
 

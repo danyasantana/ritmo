@@ -22,10 +22,10 @@
 Todas podem ser definidas por variáveis de ambiente (sem commitar segredos):
 
 - `ConnectionStrings__DefaultConnection` — connection string do Postgres do ambiente.
-- `Jwt__Key` — **trocar** o valor de desenvolvimento por uma chave forte (segredo do ambiente). O startup avisa se a chave padrão ainda estiver em uso.
+- `Jwt__Key` — **trocar** o valor de desenvolvimento por uma chave forte (segredo do ambiente). Fora de `Development`/`Testing`, o startup falha se a chave padrão ainda estiver em uso.
 - `Jwt__Issuer` / `Jwt__Audience` — manter coerentes com o ambiente.
-- `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, … — lista de origens permitidas. Sem valor, mantém `AllowAnyOrigin` (padrão local de desenvolvimento).
-- `Seed__DemoUsers=false` — desabilita a criação automática dos usuários demo `admin@ritmo.app` / `dev@ritmo.app` (o padrão local é `true`).
+- `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, … — lista de origens permitidas. Sem valor, mantém `AllowAnyOrigin` apenas em `Development`/`Testing`; fora disso, o startup falha.
+- `Seed__DemoUsers=false` — desabilita a criação automática dos usuários demo `admin@ritmo.app` / `dev@ritmo.app` (o padrão local é `true`). Fora de `Development`/`Testing`, `true` faz o startup falhar; o catálogo global de 16 exercícios é semeado independentemente dessa flag.
 
 ## Build local (validação antes de publicar)
 
@@ -88,9 +88,10 @@ server {
 
 ## Banco/migrações em ambiente real
 
-- `DbSeeder` aplica `MigrateAsync()` e cria exercícios base + usuários demo somente quando `Seed:DemoUsers` é `true` (padrão local) e não há usuários cadastrados.
+- `DbSeeder` separa `ApplyMigrationsAsync`, `SeedCatalogAsync` (sempre executa, idempotente) e `SeedDemoUsersAsync` (somente quando `Seed:DemoUsers` é `true` e não há usuários cadastrados).
 - Para ambiente real: definir `Seed__DemoUsers=false`, manter as migrations e fazer backup do banco antes de atualizar.
 - Usuários `admin/dev` com senha fixa existem apenas para demo local — **decisão crítica antes de publicar**.
+- Carga é sempre armazenada em kg (canônico); o perfil `lb` converte apenas na API. Datas e agregações usam `America/Sao_Paulo`. O login tem limite de 15 tentativas/minuto por IP.
 
 ## Checklist antes de publicar (recomendado)
 
