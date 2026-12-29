@@ -16,9 +16,12 @@ public static class WorkoutMetrics
         sets.Where(x => x.Status == WorkoutSetStatus.Completed)
             .Sum(x => (decimal)(x.Reps ?? 0) * (x.Load ?? 0));
 
-    public static decimal TotalVolume(IEnumerable<WorkoutSet> sets, WeightUnit unit) =>
-        sets.Where(x => x.Status == WorkoutSetStatus.Completed)
-            .Sum(x => (decimal)(x.Reps ?? 0) * (UnitConverter.FromCanonicalKg(x.Load, unit) ?? 0));
+    public static decimal TotalVolume(IEnumerable<WorkoutSet> sets, WeightUnit unit)
+    {
+        var canonical = sets.Where(x => x.Status == WorkoutSetStatus.Completed)
+            .Sum(x => (decimal)(x.Reps ?? 0) * (x.Load ?? 0));
+        return UnitConverter.FromCanonicalVolume(canonical, unit);
+    }
 
     public static decimal? BestLoad(IEnumerable<WorkoutSet> sets)
     {

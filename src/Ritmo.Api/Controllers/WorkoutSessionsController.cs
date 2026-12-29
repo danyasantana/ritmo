@@ -187,7 +187,7 @@ public class WorkoutSessionsController : ControllerBase
     public async Task<ActionResult<WorkoutSessionDetailDto>> UpdateSets(Guid id, Guid exerciseId, UpdateWorkoutSessionExerciseRequest request)
     {
         if (request.Sets is null) return BadRequest(new { message = "Lista de séries inválida." });
-        if (request.Sets.Any(s => s.Reps is < 0 or > 10000 || s.Load is < 0 or > 99999999.99m))
+        if (request.Sets.Any(s => s.Reps is < 0 or > 10000))
         {
             return BadRequest(new { message = "Repetições ou carga fora do limite permitido." });
         }
@@ -198,6 +198,12 @@ public class WorkoutSessionsController : ControllerBase
             {
                 return BadRequest(new { message = "Status de série inválido." });
             }
+        }
+
+        var unit = await GetUserUnit();
+        if (request.Sets.Any(s => !UnitConverter.IsValidLoad(s.Load, unit)))
+        {
+            return BadRequest(new { message = "Repetições ou carga fora do limite permitido." });
         }
 
         var session = await _db.WorkoutSessions
@@ -221,7 +227,7 @@ public class WorkoutSessionsController : ControllerBase
             if (set is null) continue;
 
             set.Reps = setInput.Reps;
-            set.Load = UnitConverter.ToCanonicalKg(setInput.Load, await GetUserUnit());
+            set.Load = UnitConverter.ToCanonicalKg(setInput.Load, unit);
             set.Status = Enum.Parse<WorkoutSetStatus>(setInput.Status, true);
             set.Notes = Normalize(setInput.Notes);
         }

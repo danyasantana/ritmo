@@ -153,8 +153,8 @@ public class RitmoDbContext : DbContext
             e.ToTable("workout_sets");
             e.HasKey(x => x.Id);
             e.Property(x => x.PlannedReps).HasMaxLength(40);
-            e.Property(x => x.PlannedLoad).HasPrecision(10, 2);
-            e.Property(x => x.Load).HasPrecision(10, 2);
+            e.Property(x => x.PlannedLoad).HasPrecision(10, 4);
+            e.Property(x => x.Load).HasPrecision(10, 4);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Notes).HasMaxLength(500);
             e.HasIndex(x => new { x.WorkoutSessionExerciseId, x.Order }).IsUnique();

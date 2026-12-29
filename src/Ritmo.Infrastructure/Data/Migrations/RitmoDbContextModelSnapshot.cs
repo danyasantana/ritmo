@@ -330,8 +330,8 @@ namespace Ritmo.Infrastructure.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal?>("Load")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -341,8 +341,8 @@ namespace Ritmo.Infrastructure.Data.Migrations
                         .HasColumnType("integer");
 
                     b.Property<decimal?>("PlannedLoad")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
 
                     b.Property<string>("PlannedReps")
                         .HasMaxLength(40)

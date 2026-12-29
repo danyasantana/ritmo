@@ -193,7 +193,64 @@ public class ValidationTests : IClassFixture<ApiFactory>
 
         var (_, historyKg) = await ApiTestHelpers.GetJson(client, "/api/history");
         var volumeKg = historyKg.GetProperty("items")[0].GetProperty("totalVolume").GetDecimal();
-        Assert.Equal(453.60m, volumeKg);
+        Assert.Equal(453.59m, volumeKg);
+
+        var (_, detailKg) = await ApiTestHelpers.GetJson(client, $"/api/workout-sessions/{sessionId}");
+        Assert.Equal(45.3592m, detailKg.GetProperty("exercises")[0].GetProperty("sets")[0].GetProperty("load").GetDecimal());
+    }
+
+    [Fact]
+    public async Task LbRoundTrip_PreservesReportedValues_ThroughApi()
+    {
+        using var client = await CreateAuthenticatedClient();
+        Assert.Equal(HttpStatusCode.OK, (await ApiTestHelpers.PutJson(client, "/api/profile", new
+        {
+            fullName = "Validação",
+            weightUnit = "lb",
+            restTimerSoundEnabled = true,
+            restTimerVibrationEnabled = true
+        })).Status);
+
+        var (_, exercise) = await ApiTestHelpers.PostJson(client, "/api/exercises", new
+        {
+            name = "Supino lb",
+            primaryMuscleGroup = "Peito"
+        });
+        var exerciseId = exercise.GetProperty("id").GetGuid();
+        var (_, plan) = await ApiTestHelpers.PostJson(client, "/api/workout-plans", new
+        {
+            name = "Ficha lb",
+            description = "",
+            exercises = new[] { new { exerciseId, plannedSets = 2, plannedReps = "10", restSeconds = 60, notes = "" } }
+        });
+        var (_, start) = await ApiTestHelpers.PostJson(client, "/api/workout-sessions", new { workoutPlanId = plan.GetProperty("id").GetGuid() });
+        var sessionId = start.GetProperty("id").GetGuid();
+        var sessionExerciseId = start.GetProperty("exercises")[0].GetProperty("id").GetGuid();
+        var setIds = start.GetProperty("exercises")[0].GetProperty("sets").EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).ToArray();
+
+        await ApiTestHelpers.PutJson(client, $"/api/workout-sessions/{sessionId}/exercises/{sessionExerciseId}/sets", new
+        {
+            notes = "",
+            sets = new[]
+            {
+                new { id = setIds[0], reps = 10, load = 135.0, status = "Completed", notes = "" },
+                new { id = setIds[1], reps = 10, load = 10.0, status = "Completed", notes = "" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, (await ApiTestHelpers.PostJson(client, $"/api/workout-sessions/{sessionId}/finish", new { sessionNotes = "" })).Status);
+
+        var (_, detail) = await ApiTestHelpers.GetJson(client, $"/api/workout-sessions/{sessionId}");
+        var loads = detail.GetProperty("exercises")[0].GetProperty("sets").EnumerateArray()
+            .Select(s => s.GetProperty("load").GetDecimal()).ToArray();
+        Assert.Equal(135m, loads[0]);
+        Assert.Equal(10m, loads[1]);
+
+        var (_, history) = await ApiTestHelpers.GetJson(client, "/api/history");
+        Assert.Equal(1450m, history.GetProperty("items")[0].GetProperty("totalVolume").GetDecimal());
+
+        var (_, exerciseHistory) = await ApiTestHelpers.GetJson(client, $"/api/progress/exercises/{exerciseId}");
+        Assert.Equal(135m, exerciseHistory.GetProperty("bestLoad").GetDecimal());
+        Assert.Equal(1450m, exerciseHistory.GetProperty("totalVolume").GetDecimal());
     }
 
     private async Task<HttpClient> CreateAuthenticatedClient()

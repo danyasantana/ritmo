@@ -148,8 +148,8 @@ public class ProgressController : ControllerBase
             WorkoutMetrics.TotalSets(sets),
             WorkoutMetrics.CompletedSets(sets),
             WorkoutMetrics.TotalReps(sets),
-            WorkoutMetrics.TotalVolume(sets),
-            WorkoutMetrics.BestLoad(sets),
+            WorkoutMetrics.TotalVolume(sets, unit),
+            UnitConverter.FromCanonicalKg(WorkoutMetrics.BestLoad(sets), unit),
             WorkoutMetrics.BestReps(sets),
             points));
     }
