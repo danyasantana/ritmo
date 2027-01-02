@@ -30,4 +30,4 @@ Frontend (sempre em `frontend/`):
 - Não adicionar comentários ao código, salvo indicação.
 
 ## Princípios de produto
-Consulte `PROJECT_DEFINITION.md` — é a fonte de verdade das premissas do produto.
+Consulte `PROJECT_DEFINITION.md` (neste diretório `docs/`) — é a fonte de verdade das premissas do produto.

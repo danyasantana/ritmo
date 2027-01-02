@@ -119,6 +119,6 @@ npm run build
 
 ## Documentação
 
-- `PROJECT_DEFINITION.md` — premissas e decisões do produto.
-- `Ritmo_Fitness_Especificacao_Produto.md` — especificação funcional completa.
+- `docs/PROJECT_DEFINITION.md` — premissas e decisões do produto.
+- `docs/Ritmo_Fitness_Especificacao_Produto.md` — especificação funcional completa.
 - `docs/` — relatórios de fase, guia de publicação (orientação futura, nada publicado) e screenshots de portfólio.

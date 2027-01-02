@@ -1,6 +1,6 @@
 # Ritmo — Sugestões de Redesign do Frontend
 
-> Documento de sugestões para dar identidade visual ao Ritmo e deixá-lo mais marcante, sem alterar o escopo definido em `PROJECT_DEFINITION.md`.
+> Documento de sugestões para dar identidade visual ao Ritmo e deixá-lo mais marcante, sem alterar o escopo definido em `PROJECT_DEFINITION.md` (neste diretório `docs/`).
 
 ---
 
@@ -149,7 +149,7 @@ A tela que mais se beneficia do redesign.
 
 | Tela | Descrição | Observação |
 |---|---|---|
-| **Equipe do projeto** | Listar, convidar e alterar papéis (Visualizar / Editar / Admin) | Já consta como pendente em `PROJECT_DEFINITION.md` |
+| **Equipe do projeto** | Listar, convidar e alterar papéis (Visualizar / Editar / Admin) | Já consta como pendente em `PROJECT_DEFINITION.md` (neste diretório `docs/`) |
 | **Minha semana** | Calendário com os vencimentos das tarefas | Usa o campo `dueDate` |
 | **Paleta de comandos** | `Ctrl+K` para buscar tarefa, trocar de projeto, iniciar timer | Ótimo ganho de produtividade |
 | **Configurações** | Tema claro/escuro, meta semanal, perfil | Meta semanal pode exigir backend |

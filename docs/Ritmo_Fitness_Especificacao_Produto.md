@@ -224,7 +224,7 @@ Dias sem treino não devem ser tratados como falha ou pontuação negativa.
 
 Direção: esportiva, tecnológica, minimalista, com tema escuro e contraste elevado.
 
-Paleta implementada (alinhada a `PROJECT_DEFINITION.md` e `frontend/src/index.css`):
+Paleta implementada (alinhada a `PROJECT_DEFINITION.md` (neste diretório `docs/`) e `frontend/src/index.css`):
 | Uso | Cor |
 |---|---|
 | Fundo principal | `#0b0d12` |
